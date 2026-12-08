@@ -1,6 +1,20 @@
 {
-  "ok": null,
-  "state": "not_run",
-  "message": "Проверка ещё не запускалась",
-  "checked_at": null
+  "checked_at": "2026-12-08T07:18:24.594616+00:00",
+  "http_status": 200,
+  "ok": true,
+  "state": "ok",
+  "devices_count": 0,
+  "households_count": 1,
+  "devices_key_present": true,
+  "response_keys": [
+    "devices",
+    "groups",
+    "households",
+    "request_id",
+    "rooms",
+    "scenarios",
+    "status"
+  ],
+  "request_id": "9797b21a-9341-4835-a2a9-68826febee2a",
+  "message": "API ответил успешно"
 }
