@@ -278,7 +278,7 @@ private final class IvideonMP4Decoder {
         for index in 0..<Int(count) {
             var duration: UInt32 = 3000
             var size: UInt32 = 0
-            var sampleFlags: UInt32 = firstFlags ?? 0
+            var sampleFlags: UInt32 = index == 0 ? (firstFlags ?? 0) : 0
             var composition: Int64 = 0
             if flags & 0x000100 != 0 {
                 guard let value = uint32(fragment, cursor) else { throw failure("Обрезан sample_duration") }
@@ -308,11 +308,6 @@ private final class IvideonMP4Decoder {
         if payloadStart + totalSize != mdat.end { throw failure("Размеры sample не совпадают с mdat") }
         var position = payloadStart
         var result: [VideoSample] = []
-        for sample in samples {
-            let size = Int(sampleSizeForSample(sample, fragment: fragment, trun: trun, flags: flags, index: result.count))
-            // The sizes are reparsed below from the trun to keep the fragment cursor exact.
-            _ = size
-        }
         cursor = trun.payload + 8
         if flags & 1 != 0 { cursor += 4 }
         if flags & 4 != 0 { cursor += 4 }
@@ -340,21 +335,6 @@ private final class IvideonMP4Decoder {
                                       compositionOffset: sample.compositionOffset, isSync: sample.isSync))
         }
         return (decodeTime, result)
-    }
-
-    private func sampleSizeForSample(_ sample: VideoSample, fragment: Data, trun: MP4Box, flags: UInt32, index: Int) -> UInt32 {
-        var cursor = trun.payload + 8
-        if flags & 1 != 0 { cursor += 4 }
-        if flags & 4 != 0 { cursor += 4 }
-        for _ in 0...index {
-            if flags & 0x100 != 0 { cursor += 4 }
-            let size = uint32(fragment, cursor) ?? 0
-            cursor += 4
-            if flags & 0x400 != 0 { cursor += 4 }
-            if flags & 0x800 != 0 { cursor += 4 }
-            if _ == index { return size }
-        }
-        return 0
     }
 
     private func findBox(type: String, in data: Data) -> MP4Box? {
