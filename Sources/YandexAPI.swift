@@ -108,9 +108,10 @@ final class YandexAPI {
                     let state = onOff?["state"] as? [String: Any]
                     let value = state?["value"] as? Bool
                     let metrics = Self.readMetrics(raw["properties"] as? [[String: Any]] ?? [])
+                    let availability = (raw["available"] as? Bool) ?? (raw["is_online"] as? Bool)
                     return YandexDevice(id: id, name: name, type: type,
                                         isOn: retrievable ? value : nil,
-                                        supportsOnOff: onOff != nil, metrics: metrics)
+                                        supportsOnOff: onOff != nil, metrics: metrics, isAvailable: availability)
                 }
                 let households = (object["households"] as? [[String: Any]] ?? []).compactMap { $0["name"] as? String }
                 let scenarios = (object["scenarios"] as? [[String: Any]] ?? []).compactMap { raw -> YandexScenario? in
