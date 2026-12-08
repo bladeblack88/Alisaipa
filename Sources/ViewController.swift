@@ -104,7 +104,7 @@ final class ViewController: UIViewController {
         diagnosticsView.translatesAutoresizingMaskIntoConstraints = false
         diagnosticsView.backgroundColor = UIColor(white: 0.10, alpha: 1)
         diagnosticsView.textColor = UIColor(red: 0.72, green: 0.84, blue: 0.95, alpha: 1)
-        diagnosticsView.font = UIFont.monospacedSystemFont(ofSize: 10, weight: .regular)
+        diagnosticsView.font = UIFont(name: "Menlo", size: 10) ?? UIFont.systemFont(ofSize: 10)
         diagnosticsView.isEditable = false
         diagnosticsView.isSelectable = true
         diagnosticsView.layer.cornerRadius = 10
