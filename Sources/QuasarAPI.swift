@@ -298,6 +298,8 @@ final class QuasarAPI {
         }
     }
 
+    func prepareForActions() { fetchCSRF { _ in } }
+
     func setPower(device: YandexDevice, on: Bool, completion: @escaping (Result<Void, Error>) -> Void) {
         // Quasar требует x-csrf-token для POST; без него отвечает HTTP 403.
         fetchCSRF { csrfResult in
