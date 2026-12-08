@@ -179,6 +179,7 @@ final class ViewController: UIViewController {
             guard let self = self else { return }
             self.quasarConnected = true
             self.devices = devices
+            self.synchronizeDeviceOrder()
             self.connectionOK = true
             self.statusLabel.text = "QUASAR: OK · УСТР. \(devices.count)"
             self.statusLabel.textColor = UIColor(red: 0.35, green: 0.92, blue: 0.68, alpha: 1)
@@ -198,6 +199,7 @@ final class ViewController: UIViewController {
                     switch result {
                     case .success(let devices):
                         self.devices = devices
+                        self.synchronizeDeviceOrder()
                         self.connectionOK = true
                         self.statusLabel.text = "QUASAR: OK · УСТР. \(devices.count)"
                         self.statusLabel.textColor = UIColor(red: 0.35, green: 0.92, blue: 0.68, alpha: 1)
@@ -330,7 +332,11 @@ final class ViewController: UIViewController {
         let visible = visibleDeviceIndices
         guard !visible.isEmpty else {
             let empty = UILabel()
-            empty.text = devices.isEmpty ? "Устройства не найдены" : "Нет видимых устройств — нажмите «Редактировать»"
+            empty.text = devices.isEmpty
+                ? "Устройства не получены от Яндекса. Проверьте QR-подключение."
+                : (isEditingDevices
+                    ? "Список пуст. Нажмите «Показать все», чтобы вернуть устройства."
+                    : "Все устройства скрыты. Нажмите «Редактировать», чтобы вернуть их.")
             empty.textColor = .lightGray
             empty.textAlignment = .center
             empty.heightAnchor.constraint(equalToConstant: 70).isActive = true
@@ -504,10 +510,12 @@ final class ViewController: UIViewController {
 
     private func startJiggle(_ view: UIView) {
         let animation = CAKeyframeAnimation(keyPath: "transform.rotation")
-        animation.values = [-0.035, 0.035, -0.035]
-        animation.duration = 0.18
+        // Очень мягкое покачивание в стиле iPadOS: меньше одного градуса.
+        animation.values = [-0.012, 0.012, -0.012]
+        animation.duration = 0.30
         animation.repeatCount = .infinity
-        animation.isAdditive = true
+        animation.isAdditive = false
+        animation.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
         view.layer.add(animation, forKey: "myhome.jiggle")
     }
 
