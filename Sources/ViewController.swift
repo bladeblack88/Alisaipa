@@ -18,7 +18,7 @@ final class ViewController: UIViewController {
     private var connectionOK = false
     private var refreshTimer: Timer?
     private let statusLabel = UILabel()
-    private let logButton = UIButton(type: .system)
+    private let diagnosticsView = UITextView()
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -71,11 +71,6 @@ final class ViewController: UIViewController {
         statusLabel.textColor = .lightGray
         statusLabel.font = UIFont.systemFont(ofSize: 13, weight: .semibold)
         header.addArrangedSubview(statusLabel)
-        logButton.setTitle("ЛОГ", for: .normal)
-        logButton.setTitleColor(UIColor(red: 0.48, green: 0.78, blue: 1, alpha: 1), for: .normal)
-        logButton.titleLabel?.font = UIFont.systemFont(ofSize: 13, weight: .bold)
-        logButton.addTarget(self, action: #selector(shareDiagnostics), for: .touchUpInside)
-        header.addArrangedSubview(logButton)
         root.addArrangedSubview(header)
 
         let grid = UIStackView()
@@ -102,9 +97,27 @@ final class ViewController: UIViewController {
             grid.leadingAnchor.constraint(equalTo: root.leadingAnchor),
             grid.trailingAnchor.constraint(equalTo: root.trailingAnchor),
             NSLayoutConstraint(item: grid, attribute: .top, relatedBy: .equal,
-                               toItem: root, attribute: .top, multiplier: 0.30, constant: 0),
-            grid.heightAnchor.constraint(equalTo: root.heightAnchor, multiplier: 0.56)
+                               toItem: root, attribute: .top, multiplier: 0.24, constant: 0),
+            grid.heightAnchor.constraint(equalTo: root.heightAnchor, multiplier: 0.50)
         ])
+
+        diagnosticsView.translatesAutoresizingMaskIntoConstraints = false
+        diagnosticsView.backgroundColor = UIColor(white: 0.10, alpha: 1)
+        diagnosticsView.textColor = UIColor(red: 0.72, green: 0.84, blue: 0.95, alpha: 1)
+        diagnosticsView.font = UIFont.monospacedSystemFont(ofSize: 10, weight: .regular)
+        diagnosticsView.isEditable = false
+        diagnosticsView.isSelectable = true
+        diagnosticsView.layer.cornerRadius = 10
+        diagnosticsView.text = "ДИАГНОСТИКА: запуск…"
+        root.addSubview(diagnosticsView)
+        NSLayoutConstraint.activate([
+            diagnosticsView.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            diagnosticsView.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            diagnosticsView.bottomAnchor.constraint(equalTo: root.bottomAnchor),
+            diagnosticsView.heightAnchor.constraint(equalToConstant: 112),
+            grid.bottomAnchor.constraint(lessThanOrEqualTo: diagnosticsView.topAnchor, constant: -12)
+        ])
+        updateDiagnosticsOnScreen()
     }
 
     private func makeButton(symbol: String, title: String, detail: String, index: Int) -> UIButton {
@@ -161,12 +174,14 @@ final class ViewController: UIViewController {
                     self.statusLabel.text = "ЯНДЕКС: OK · ДОМОВ \(home.households.count) · УСТР. \(home.devices.count)"
                     self.statusLabel.textColor = UIColor(red: 0.35, green: 0.85, blue: 0.62, alpha: 1)
                     self.updateTiles()
+                    self.updateDiagnosticsOnScreen()
                 case .failure(let error):
                     DiagnosticsLogger.shared.write("ЭКРАН: ошибка подключения: \(error.localizedDescription)")
                     self.connectionOK = false
                     self.statusLabel.text = "ЯНДЕКС: НЕТ СВЯЗИ"
                     self.statusLabel.textColor = UIColor(red: 1, green: 0.30, blue: 0.30, alpha: 1)
                     self.updateTiles()
+                    self.updateDiagnosticsOnScreen()
                     print("Yandex API: \(error.localizedDescription)")
                 }
             }
@@ -266,14 +281,17 @@ final class ViewController: UIViewController {
     }
 
 
-    @objc private func shareDiagnostics() {
-        DiagnosticsLogger.shared.write("Пользователь открыл экспорт лога")
-        let activity = UIActivityViewController(activityItems: [DiagnosticsLogger.shared.url()], applicationActivities: nil)
-        if let popover = activity.popoverPresentationController {
-            popover.sourceView = logButton
-            popover.sourceRect = logButton.bounds
+    private func updateDiagnosticsOnScreen() {
+        DiagnosticsLogger.shared.contents { [weak self] text in
+            DispatchQueue.main.async {
+                guard let self = self else { return }
+                self.diagnosticsView.text = text.isEmpty ? "ДИАГНОСТИКА: ожидание ответа…" : text
+                let length = (self.diagnosticsView.text as NSString).length
+                if length > 0 {
+                    self.diagnosticsView.scrollRangeToVisible(NSRange(location: length - 1, length: 0))
+                }
+            }
         }
-        present(activity, animated: true)
     }
 
     private func showMessage(title: String, message: String) {
