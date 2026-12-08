@@ -25,7 +25,7 @@ button.secondary{background:#263451}
 <h1>MY HOME</h1>
 <section class="panel">
 <h2>Диагностика Яндекс Smart Home</h2>
-<p>Проверка выполняется безопасно на GitHub Actions. OAuth-токен остаётся в секрете GitHub и не передаётся браузеру.</p>
+<p>Проверка выполняется безопасно на GitHub Actions. OAuth-токен остаётся в секрете GitHub и не передаётся браузеру. Публикуются только количества объектов и названия полей, без имён устройств и комнат.</p>
 <div class="actions" style="margin-top:16px">
 <a href="https://github.com/bladeblack88/Alisaipa/actions/workflows/yandex-check.yml">▶ Запустить проверку в GitHub</a>
 <button class="secondary" id="refresh" type="button">Обновить результат</button>
@@ -41,9 +41,10 @@ button.secondary{background:#263451}
 const statusBox = document.getElementById('status');
 async function loadStatus(){
   statusBox.textContent = 'Загружаю результат проверки…';
+  const stamp = Date.now();
   const urls = [
-    './yandex-status.json?t=' + Date.now(),
-    'https://raw.githubusercontent.com/bladeblack88/Alisaipa/main/docs/yandex-status.json?t=' + Date.now()
+    './yandex-status.json?t=' + stamp,
+    'https://raw.githubusercontent.com/bladeblack88/Alisaipa/main/docs/yandex-status.json?t=' + stamp
   ];
   let lastError = 'файл не найден';
   for (const url of urls) {
@@ -60,10 +61,17 @@ async function loadStatus(){
         'Время: ' + (data.checked_at || 'неизвестно'),
         'HTTP: ' + (data.http_status ?? 'нет ответа')
       ];
-      if (data.households_count !== undefined) lines.push('Домов: ' + data.households_count);
-      if (data.devices_count !== undefined) lines.push('Устройств: ' + data.devices_count);
+      for (const [label, key] of [['Домов','households_count'],['Устройств','devices_count'],['Комнат','rooms_count'],['Групп','groups_count'],['Сценариев','scenarios_count']]) {
+        if (data[key] !== undefined) lines.push(label + ': ' + data[key]);
+      }
       if (data.devices_key_present !== undefined) lines.push('Поле devices в ответе: ' + (data.devices_key_present ? 'есть' : 'нет'));
       if (data.response_keys) lines.push('Поля ответа: ' + data.response_keys.join(', '));
+      if (data.array_details) {
+        for (const key of ['devices','households','rooms','groups','scenarios']) {
+          const info = data.array_details[key];
+          if (info && info.item_keys && info.item_keys.length) lines.push('Поля объектов ' + key + ': ' + info.item_keys.join(', '));
+        }
+      }
       if (data.request_id) lines.push('request_id: ' + data.request_id);
       if (data.message) lines.push('Сообщение: ' + data.message);
       statusBox.textContent = lines.join('\n');
