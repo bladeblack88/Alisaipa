@@ -71,6 +71,19 @@ jobs:
             echo "IVIDEON_API_KEY secret is not configured; camera will show a setup error."
           fi
 
+      - name: Embed Yandex Weather API key from Actions secret
+        env:
+          YANDEX_WEATHER_API_KEY: ${{ secrets.YANDEX_WEATHER_API_KEY }}
+        run: |
+          set -euo pipefail
+          APP="build/MYHome.xcarchive/Products/Applications/MY HOME.app"
+          if [ -n "${YANDEX_WEATHER_API_KEY:-}" ]; then
+            /usr/libexec/PlistBuddy -c "Add :YandexWeatherAPIKey string $YANDEX_WEATHER_API_KEY" "$APP/Info.plist"
+            echo "Yandex Weather API key embedded in app bundle."
+          else
+            echo "YANDEX_WEATHER_API_KEY secret is not configured; weather will show an error."
+          fi
+
       - name: Fake-sign for AppSync Unified
         run: |
           set -euo pipefail
