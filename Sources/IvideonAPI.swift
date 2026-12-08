@@ -539,7 +539,10 @@ final class IvideonFullscreenViewController: UIViewController, WebSocketDelegate
         guard message["type"] as? String == "stream-init" else { return }
         let codecString = (message["codec_string"] as? String ?? message["codec"] as? String ?? "").lowercased()
         if !codecString.isEmpty && !codecString.split(separator: ",").contains(where: { $0.hasPrefix("avc1") || $0 == "h264" }) {
-            return // Audio init segments are deliberately ignored; MY HOME plays video only.
+            DispatchQueue.main.async {
+                self.status.text = "Сервер прислал кодек: \(codecString)\\nПоток получен, но декодер этого формата пока не реализован."
+            }
+            return // Never pass a non-H.264 init segment to the H.264 parser.
         }
         guard let encoded = message["data"] as? String,
               let initData = Data(base64Encoded: encoded) else { return }
@@ -549,7 +552,7 @@ final class IvideonFullscreenViewController: UIViewController, WebSocketDelegate
             nextDecodeTime = 0
             DispatchQueue.main.async {
                 self.videoLayer.flush()
-                self.status.text = "Декодирование H.264…"
+                self.status.text = "Получен H.264 · декодирование…"
             }
         } catch {
             DispatchQueue.main.async { self.status.text = "Ошибка формата видео: \(error.localizedDescription)" }
