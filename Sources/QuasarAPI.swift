@@ -220,11 +220,11 @@ final class QuasarAPI {
                     return
                 }
                 lock.lock()
-                let mergedMetrics = device.metrics + metrics
+                var seenMetrics = Set<String>()
+                let mergedMetrics = (device.metrics + metrics).filter { seenMetrics.insert($0).inserted }
                 enriched[index] = YandexDevice(id: device.id, name: device.name, type: device.type,
                     itemType: device.itemType, isOn: device.isOn, supportsOnOff: device.supportsOnOff,
-                    metrics: Array(NSOrderedSet(array: mergedMetrics)) as? [String] ?? mergedMetrics,
-                    isAvailable: device.isAvailable)
+                    metrics: mergedMetrics, isAvailable: device.isAvailable)
                 lock.unlock()
                 let metricNames = metrics.map { $0.components(separatedBy: ":").first ?? $0 }.joined(separator: ", ")
                 DiagnosticsLogger.shared.write("QUASAR: «\(device.name)» — получены свойства: \(metricNames).")
