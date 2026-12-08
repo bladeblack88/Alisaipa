@@ -180,28 +180,55 @@ final class QuasarAPI {
     }
 
 
-    func setPower(device: YandexDevice, on: Bool, completion: @escaping (Result<Void, Error>) -> Void) {
-        let path = "/m/user/\(device.itemType)s/\(device.id)/actions"
-        let body: [String: Any] = [
-            "actions": [[
-                "type": "devices.capabilities.on_off",
-                "state": ["instance": "on", "value": on]
-            ]]
-        ]
-        let data = try? JSONSerialization.data(withJSONObject: body, options: [])
-        request("POST", base + path, headers: ["Content-Type": "application/json"], body: data) { result in
+    private func fetchCSRF(completion: @escaping (Result<String, Error>) -> Void) {
+        request("GET", "https://yandex.ru/iot", headers: [:], body: nil) { result in
             switch result {
             case .failure(let error): completion(.failure(error))
-            case .success(let responseData):
-                do {
-                    let object = try JSONSerialization.jsonObject(with: responseData, options: []) as? [String: Any] ?? [:]
-                    guard object["status"] as? String == "ok" else {
-                        completion(.failure(self.error("Яндекс не подтвердил команду устройству.")))
-                        return
+            case .success(let data):
+                guard let html = String(data: data, encoding: .utf8),
+                      let range = html.range(of: #"\"csrfToken2\":\"([^\"]+)\""#, options: .regularExpression) else {
+                    completion(.failure(self.error("Не удалось получить CSRF-токен Яндекса.")))
+                    return
+                }
+                let match = String(html[range])
+                let token = match.replacingOccurrences(of: #"\"csrfToken2\":\""#, with: "", options: .regularExpression)
+                    .replacingOccurrences(of: #"\"$"#, with: "", options: .regularExpression)
+                completion(.success(token))
+            }
+        }
+    }
+
+    func setPower(device: YandexDevice, on: Bool, completion: @escaping (Result<Void, Error>) -> Void) {
+        // Quasar требует x-csrf-token для POST; без него отвечает HTTP 403.
+        fetchCSRF { csrfResult in
+            switch csrfResult {
+            case .failure(let error): completion(.failure(error))
+            case .success(let csrf):
+                let path = "/m/user/\(device.itemType)s/\(device.id)/actions"
+                let body: [String: Any] = [
+                    "actions": [[
+                        "type": "devices.capabilities.on_off",
+                        "state": ["instance": "on", "value": on]
+                    ]]
+                ]
+                let data = try? JSONSerialization.data(withJSONObject: body, options: [])
+                self.request("POST", self.base + path,
+                             headers: ["Content-Type": "application/json", "x-csrf-token": csrf],
+                             body: data) { result in
+                    switch result {
+                    case .failure(let error): completion(.failure(error))
+                    case .success(let responseData):
+                        do {
+                            let object = try JSONSerialization.jsonObject(with: responseData, options: []) as? [String: Any] ?? [:]
+                            guard object["status"] as? String == "ok" else {
+                                completion(.failure(self.error("Яндекс не подтвердил команду устройству.")))
+                                return
+                            }
+                            DiagnosticsLogger.shared.write("QUASAR: команда \(on ? "ВКЛ" : "ВЫКЛ") отправлена устройству \(device.name)")
+                            completion(.success(()))
+                        } catch { completion(.failure(error)) }
                     }
-                    DiagnosticsLogger.shared.write("QUASAR: команда \(on ? "ВКЛ" : "ВЫКЛ") отправлена устройству \(device.name)")
-                    completion(.success(()))
-                } catch { completion(.failure(error)) }
+                }
             }
         }
     }
