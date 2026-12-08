@@ -219,20 +219,28 @@ private final class IvideonMP4Decoder {
         }
         guard sets.count >= 2 else { throw failure("Не найдены SPS/PPS для H.264") }
         var description: CMFormatDescription?
-        let pointers = sets.map { $0.withUnsafeBytes { $0.baseAddress!.assumingMemoryBound(to: UInt8.self) } }
         let sizes = sets.map { $0.count }
-        let status = pointers.withUnsafeBufferPointer { pointerBuffer in
-            sizes.withUnsafeBufferPointer { sizeBuffer in
-                CMVideoFormatDescriptionCreateFromH264ParameterSets(
-                    allocator: kCFAllocatorDefault,
-                    parameterSetCount: sets.count,
-                    parameterSetPointers: pointerBuffer.baseAddress!,
-                    parameterSetSizes: sizeBuffer.baseAddress!,
-                    nalUnitHeaderLength: 4,
-                    formatDescriptionOut: &description
-                )
+        func withPointers(_ index: Int, _ pointers: [UnsafePointer<UInt8>]) -> OSStatus {
+            if index == sets.count {
+                return pointers.withUnsafeBufferPointer { pointerBuffer in
+                    sizes.withUnsafeBufferPointer { sizeBuffer in
+                        CMVideoFormatDescriptionCreateFromH264ParameterSets(
+                            allocator: kCFAllocatorDefault,
+                            parameterSetCount: sets.count,
+                            parameterSetPointers: pointerBuffer.baseAddress!,
+                            parameterSetSizes: sizeBuffer.baseAddress!,
+                            nalUnitHeaderLength: 4,
+                            formatDescriptionOut: &description
+                        )
+                    }
+                }
+            }
+            return sets[index].withUnsafeBytes { raw in
+                guard let base = raw.baseAddress else { return -1 }
+                return withPointers(index + 1, pointers + [base.assumingMemoryBound(to: UInt8.self)])
             }
         }
+        let status = withPointers(0, [])
         guard status == noErr, let desc = description else { throw failure("H.264 format description: \(status)") }
         formatDescription = desc
     }
