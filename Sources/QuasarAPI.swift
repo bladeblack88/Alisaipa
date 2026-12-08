@@ -162,13 +162,14 @@ final class QuasarAPI {
                             let itemType = raw["item_type"] as? String ?? "device"
                             let capabilities = raw["capabilities"] as? [[String: Any]] ?? []
                             let metrics = Self.readMetrics(raw["properties"] as? [[String: Any]] ?? [])
+                            let availability = Self.readAvailability(raw)
                             let onOff = capabilities.first {
                                 ($0["type"] as? String) == "devices.capabilities.on_off"
                             }
                             let state = onOff?["state"] as? [String: Any]
                             let value = state?["value"] as? Bool
                             devices.append(YandexDevice(id: id, name: name, type: type, itemType: itemType,
-                                                        isOn: value, supportsOnOff: onOff != nil, metrics: metrics))
+                                                        isOn: value, supportsOnOff: onOff != nil, metrics: metrics, isAvailable: availability))
                         }
                     }
                     DiagnosticsLogger.shared.write("QUASAR: домов=\(houses.count), устройств=\(devices.count)")
@@ -180,6 +181,18 @@ final class QuasarAPI {
         }
     }
 
+
+    private static func readAvailability(_ raw: [String: Any]) -> Bool? {
+        for key in ["is_available", "available", "is_online", "online", "is_connected", "connected"] {
+            if let value = raw[key] as? Bool { return value }
+        }
+        if let state = raw["state"] as? [String: Any] {
+            for key in ["is_available", "available", "is_online", "online", "is_connected", "connected"] {
+                if let value = state[key] as? Bool { return value }
+            }
+        }
+        return nil
+    }
 
     private static func readMetrics(_ properties: [[String: Any]]) -> [String] {
         let titles: [String: String] = [
