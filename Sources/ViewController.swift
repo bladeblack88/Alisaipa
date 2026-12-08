@@ -1,6 +1,6 @@
 import UIKit
 
-final class ViewController: UIViewController {
+final class ViewController: UIViewController, UIGestureRecognizerDelegate {
     private let sections: [(String, String, String)] = [
         ("☀", "Свет", "Освещение"),
         ("▣", "Розетки", "Умные розетки"),
@@ -28,8 +28,8 @@ final class ViewController: UIViewController {
     private var hiddenDeviceIDs = Set<String>()
     private var deviceOrderIDs: [String] = []
     private var isEditingDevices = false
-    private var longPressBeganInEditMode = false
     private var qrButton: UIButton!
+    private var editButton: UIButton!
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -89,15 +89,34 @@ final class ViewController: UIViewController {
         sectionHeader.text = "УСТРОЙСТВА"
         sectionHeader.textColor = UIColor(red: 0.48, green: 0.78, blue: 1, alpha: 1)
         sectionHeader.font = UIFont.systemFont(ofSize: 14, weight: .bold)
-        let sectionBar = UIStackView(arrangedSubviews: [sectionHeader])
+        editButton = UIButton(type: .custom)
+        editButton.setTitle("✎", for: .normal)
+        editButton.setTitleColor(UIColor(red: 0.35, green: 1, blue: 0.88, alpha: 1), for: .normal)
+        editButton.titleLabel?.font = UIFont.systemFont(ofSize: 18, weight: .bold)
+        editButton.backgroundColor = UIColor(red: 0.025, green: 0.18, blue: 0.17, alpha: 1)
+        editButton.layer.cornerRadius = 8
+        editButton.layer.borderWidth = 1.2
+        editButton.layer.borderColor = UIColor(red: 0.18, green: 1, blue: 0.82, alpha: 0.9).cgColor
+        editButton.layer.shadowColor = UIColor(red: 0.12, green: 1, blue: 0.82, alpha: 1).cgColor
+        editButton.layer.shadowOpacity = 0.85
+        editButton.layer.shadowRadius = 9
+        editButton.layer.shadowOffset = .zero
+        editButton.translatesAutoresizingMaskIntoConstraints = false
+        editButton.widthAnchor.constraint(equalToConstant: 34).isActive = true
+        editButton.heightAnchor.constraint(equalToConstant: 34).isActive = true
+        editButton.addTarget(self, action: #selector(editButtonTapped), for: .touchUpInside)
+
+        let sectionBar = UIStackView(arrangedSubviews: [sectionHeader, editButton])
         sectionBar.axis = .horizontal
-        sectionBar.alignment = .leading
+        sectionBar.alignment = .center
+        sectionBar.distribution = .equalSpacing
         root.addArrangedSubview(sectionBar)
 
         deviceScrollView.translatesAutoresizingMaskIntoConstraints = false
         deviceScrollView.backgroundColor = UIColor(white: 0.08, alpha: 1)
         deviceScrollView.layer.cornerRadius = 14
-        deviceScrollView.alwaysBounceVertical = true
+        deviceScrollView.alwaysBounceHorizontal = true
+        deviceScrollView.alwaysBounceVertical = false
         deviceListStack.axis = .vertical
         deviceListStack.spacing = 10
         deviceListStack.translatesAutoresizingMaskIntoConstraints = false
@@ -107,7 +126,7 @@ final class ViewController: UIViewController {
             deviceListStack.trailingAnchor.constraint(equalTo: deviceScrollView.contentLayoutGuide.trailingAnchor, constant: -12),
             deviceListStack.topAnchor.constraint(equalTo: deviceScrollView.contentLayoutGuide.topAnchor, constant: 12),
             deviceListStack.bottomAnchor.constraint(equalTo: deviceScrollView.contentLayoutGuide.bottomAnchor, constant: -12),
-            deviceListStack.widthAnchor.constraint(equalTo: deviceScrollView.frameLayoutGuide.widthAnchor, constant: -24)
+            deviceListStack.heightAnchor.constraint(equalTo: deviceScrollView.frameLayoutGuide.heightAnchor, constant: -24)
         ])
         root.addArrangedSubview(deviceScrollView)
         deviceScrollView.heightAnchor.constraint(greaterThanOrEqualToConstant: 260).isActive = true
