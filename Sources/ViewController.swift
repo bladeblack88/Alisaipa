@@ -231,7 +231,7 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         for label in [weatherTemperatureLabel, weatherFeelsLikeLabel] {
             label.text = "—°"
             label.textColor = .white
-            label.font = UIFont.systemFont(ofSize: 48, weight: .heavy)
+            label.font = UIFont.systemFont(ofSize: 60, weight: .heavy)
             label.adjustsFontSizeToFitWidth = true
             label.minimumScaleFactor = 0.75
             label.textAlignment = .center
@@ -268,7 +268,7 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         weatherContent.translatesAutoresizingMaskIntoConstraints = false
         weatherCard.addSubview(weatherContent)
         NSLayoutConstraint.activate([
-            weatherCard.heightAnchor.constraint(equalToConstant: 132),
+            weatherCard.heightAnchor.constraint(equalToConstant: 148),
             weatherCard.widthAnchor.constraint(equalToConstant: 340),
             weatherContent.leadingAnchor.constraint(equalTo: weatherCard.leadingAnchor, constant: 7),
             weatherContent.trailingAnchor.constraint(equalTo: weatherCard.trailingAnchor, constant: -7),
@@ -516,6 +516,15 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
             drops.duration = 0.75
             drops.repeatCount = .infinity
             animation = drops
+        } else if value.contains("малооблач") || value.contains("переменная облач") {
+            symbol = "🌤️"
+            let drift = CABasicAnimation(keyPath: "transform.translation.x")
+            drift.fromValue = -4
+            drift.toValue = 4
+            drift.duration = 3
+            drift.autoreverses = true
+            drift.repeatCount = .infinity
+            animation = drift
         } else if value.contains("ясно") || value.contains("солнеч") {
             symbol = "☀️"
             let spin = CABasicAnimation(keyPath: "transform.rotation.z")
