@@ -8,7 +8,7 @@ final class QuasarAPI {
     private let session = URLSession.shared
     private var authJSON: [String: Any] = [:]
     private var authHeaders: [String: String] = [:]
-    private var xToken: String?
+    private var xToken: String?\n    private var sessionReady = false
 
     private init() {}
 
@@ -115,11 +115,24 @@ final class QuasarAPI {
             return
         }
         xToken = token
-        // Обновляем cookie-сессию по x-token, если приложение было перезапущено.
+        if sessionReady {
+            getQuasarDevices(completion: completion)
+            return
+        }
+        // Восстанавливаем cookie-сессию после запуска приложения.
         postForm("https://mobileproxy.passport.yandex.net/1/bundle/auth/x_token/",
                  fields: ["type": "x-token", "retpath": "https://www.yandex.ru"],
-                 headers: ["Ya-Consumer-Authorization": "OAuth \(token)"]) { _ in
-            self.getQuasarDevices(completion: completion)
+                 headers: ["Ya-Consumer-Authorization": "OAuth \(token)"]) { result in
+            switch result {
+            case .failure(let error): completion(.failure(error))
+            case .success(let object):
+                guard object["status"] as? String == "ok" else {
+                    completion(.failure(self.error("Не удалось восстановить сессию Яндекса по сохранённому токену.")))
+                    return
+                }
+                self.sessionReady = true
+                self.getQuasarDevices(completion: completion)
+            }
         }
     }
 
