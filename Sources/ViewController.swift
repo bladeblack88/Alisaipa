@@ -21,6 +21,7 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
     private var connectionOK = false
     private var quasarConnected = false
     private var refreshTimer: Timer?
+    private var didStartStartupTasks = false
     private let statusLabel = UILabel()
     private let diagnosticsView = UITextView()
     private let hiddenDevicesKey = "MYHOME.HiddenDeviceIDs"
@@ -42,15 +43,26 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         deviceOrderIDs = UserDefaults.standard.stringArray(forKey: deviceOrderKey) ?? []
         buildInterface()
         DiagnosticsLogger.shared.write("=== ЗАПУСК MY HOME === iOS \(UIDevice.current.systemVersion), модель \(UIDevice.current.model)")
-        // Если QR-вход уже сохранён в Keychain, автоматически восстанавливаем Quasar-сессию.
-        if QuasarAPI.shared.hasSavedSession() {
-            quasarConnected = true
-            statusLabel.text = "ВОССТАНОВЛЕНИЕ ВХОДА…"
-            statusLabel.textColor = UIColor(red: 0.48, green: 0.78, blue: 1, alpha: 1)
-        }
-        refreshDevices()
-        refreshTimer = Timer.scheduledTimer(withTimeInterval: 10, repeats: true) { [weak self] _ in
-            self?.refreshDevices()
+        // Сначала показываем интерфейс. Keychain и сетевые запросы запускаем
+        // после появления первого кадра, чтобы сбой восстановления сессии
+        // не обрывал сам запуск приложения.
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        guard !didStartStartupTasks else { return }
+        didStartStartupTasks = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
+            guard let self = self else { return }
+            if QuasarAPI.shared.hasSavedSession() {
+                self.quasarConnected = true
+                self.statusLabel.text = "ВОССТАНОВЛЕНИЕ ВХОДА…"
+                self.statusLabel.textColor = UIColor(red: 0.48, green: 0.78, blue: 1, alpha: 1)
+            }
+            self.refreshDevices()
+            self.refreshTimer = Timer.scheduledTimer(withTimeInterval: 10, repeats: true) { [weak self] _ in
+                self?.refreshDevices()
+            }
         }
     }
 
