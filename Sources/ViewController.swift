@@ -579,7 +579,7 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         if let selected = selected {
             climateTemperatureLabel.text = "🌡  " + (selected.1.map { $0 + "°" } ?? "--°")
             climateHumidityLabel.text = "💧  " + (selected.2.map { $0 + "%" } ?? "--%")
-            DiagnosticsLogger.shared.write("КЛИМАТ: датчик «\\(selected.0.name)», показания=\\(selected.0.metrics.joined(separator: " | "))")
+            DiagnosticsLogger.shared.write("КЛИМАТ: датчик «\(selected.0.name)», показания=\(selected.0.metrics.joined(separator: " | "))")
         } else {
             climateTemperatureLabel.text = "🌡  --°"
             climateHumidityLabel.text = "💧  --%"
@@ -587,7 +587,7 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
                 let name = ($0.name + " " + $0.type).lowercased()
                 return name.contains("датчик") || name.contains("sensor") || name.contains("климат") || name.contains("термом")
             }.map { $0.name }
-            DiagnosticsLogger.shared.write("КЛИМАТ: показания не найдены; устройств=\\(devices.count), кандидаты=\\(sensorNames.joined(separator: ", "))")
+            DiagnosticsLogger.shared.write("КЛИМАТ: показания не найдены; устройств=\(devices.count), кандидаты=\(sensorNames.joined(separator: ", "))")
         }
     }
 
