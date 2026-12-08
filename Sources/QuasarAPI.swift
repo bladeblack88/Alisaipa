@@ -11,6 +11,8 @@ final class QuasarAPI {
     private var xToken: String?
     private var sessionReady = false
     private var cachedCSRFToken: String?
+    private var csrfRequestInFlight = false
+    private var csrfWaiters: [(Result<String, Error>) -> Void] = []
 
     private init() {}
 
@@ -294,22 +296,34 @@ final class QuasarAPI {
     }
 
     private func fetchCSRF(completion: @escaping (Result<String, Error>) -> Void) {
-        if let cached = cachedCSRFToken { completion(.success(cached)); return }
+        if let cached = cachedCSRFToken {
+            completion(.success(cached))
+            return
+        }
+        csrfWaiters.append(completion)
+        guard !csrfRequestInFlight else { return }
+        csrfRequestInFlight = true
         request("GET", "https://yandex.ru/iot", headers: [:], body: nil) { result in
+            let tokenResult: Result<String, Error>
             switch result {
-            case .failure(let error): completion(.failure(error))
+            case .failure(let error):
+                tokenResult = .failure(error)
             case .success(let data):
                 guard let html = String(data: data, encoding: .utf8),
                       let range = html.range(of: #"\"csrfToken2\":\"([^\"]+)\""#, options: .regularExpression) else {
-                    completion(.failure(self.error("Не удалось получить CSRF-токен Яндекса.")))
-                    return
+                    tokenResult = .failure(self.error("Не удалось получить CSRF-токен Яндекса."))
+                    break
                 }
                 let match = String(html[range])
                 let token = match.replacingOccurrences(of: #"\"csrfToken2\":\""#, with: "", options: .regularExpression)
                     .replacingOccurrences(of: #"\"$"#, with: "", options: .regularExpression)
                 self.cachedCSRFToken = token
-                completion(.success(token))
+                tokenResult = .success(token)
             }
+            let waiters = self.csrfWaiters
+            self.csrfWaiters.removeAll()
+            self.csrfRequestInFlight = false
+            waiters.forEach { $0(tokenResult) }
         }
     }
 
