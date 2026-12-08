@@ -146,7 +146,7 @@ final class ViewController: UIViewController {
                 case .failure(let error):
                     self.connectionOK = false
                     self.statusLabel.text = "ЯНДЕКС: НЕТ СВЯЗИ"
-                    self.statusLabel.textColor = .systemRed
+                    self.statusLabel.textColor = UIColor(red: 1, green: 0.30, blue: 0.30, alpha: 1)
                     self.updateTiles()
                     print("Yandex API: \(error.localizedDescription)")
                 }
