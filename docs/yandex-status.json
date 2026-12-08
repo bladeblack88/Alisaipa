@@ -1,5 +1,5 @@
 {
-  "checked_at": "2026-12-08T07:31:31.562161+00:00",
+  "checked_at": "2026-12-08T07:32:12.482683+00:00",
   "http_status": 200,
   "ok": true,
   "state": "ok",
@@ -52,6 +52,6 @@
     "scenarios",
     "status"
   ],
-  "request_id": "05b7d2a4-f0aa-40c3-b47d-41738cfcf9f1",
+  "request_id": "80fafb8b-d81b-4028-8770-0ae503c221a4",
   "message": "API ответил успешно; значения полей и имена устройств не публикуются"
 }
