@@ -21,9 +21,10 @@ struct YandexDevice {
     let isOn: Bool?
     let supportsOnOff: Bool
     let metrics: [String]
+    let isAvailable: Bool?
 
     init(id: String, name: String, type: String, itemType: String = "device",
-         isOn: Bool?, supportsOnOff: Bool, metrics: [String] = []) {
+         isOn: Bool?, supportsOnOff: Bool, metrics: [String] = [], isAvailable: Bool? = nil) {
         self.id = id
         self.name = name
         self.type = type
@@ -31,6 +32,7 @@ struct YandexDevice {
         self.isOn = isOn
         self.supportsOnOff = supportsOnOff
         self.metrics = metrics
+        self.isAvailable = isAvailable
     }
 }
 
