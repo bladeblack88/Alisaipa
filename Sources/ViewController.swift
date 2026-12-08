@@ -67,7 +67,7 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
             self.refreshTimer = Timer.scheduledTimer(withTimeInterval: 10, repeats: true) { [weak self] _ in
                 self?.refreshDevices()
             }
-            self.weatherRefreshTimer = Timer.scheduledTimer(withTimeInterval: 900, repeats: true) { [weak self] _ in
+            self.weatherRefreshTimer = Timer.scheduledTimer(withTimeInterval: 10800, repeats: true) { [weak self] _ in
                 self?.refreshWeather()
             }
         }
