@@ -15,6 +15,7 @@ final class ViewController: UIViewController {
     private var buttons: [UIButton] = []
     private var devices: [YandexDevice] = []
     private var householdNames: [String] = []
+    private var scenarios: [YandexScenario] = []
     private var connectionOK = false
     private var refreshTimer: Timer?
     private let statusLabel = UILabel()
@@ -158,6 +159,8 @@ final class ViewController: UIViewController {
                     DiagnosticsLogger.shared.write("ЭКРАН: подключение успешно, устройств=\(home.devices.count), домов=\(home.households.count)")
                     self.devices = home.devices
                     self.householdNames = home.households
+                    self.scenarios = home.scenarios
+                    DiagnosticsLogger.shared.write("СЦЕНАРИИ: получено \\(home.scenarios.count), активных \\(home.scenarios.filter { $0.isActive }.count)")
                     self.connectionOK = true
                     self.statusLabel.text = "ЯНДЕКС: OK · ДОМОВ \(home.households.count) · УСТР. \(home.devices.count)"
                     self.statusLabel.textColor = UIColor(red: 0.35, green: 0.85, blue: 0.62, alpha: 1)
@@ -227,6 +230,10 @@ final class ViewController: UIViewController {
             showMessage(title: "Нет связи", message: "Не удалось получить состояние устройств от Яндекса.")
             return
         }
+        if index == 7 {
+            showScenarios(from: sender)
+            return
+        }
         guard !items.isEmpty else {
             showMessage(title: sections[index].1, message: "В этой категории пока не найдены устройства. Проверьте названия устройств в приложении «Дом с Алисой».")
             return
@@ -246,6 +253,46 @@ final class ViewController: UIViewController {
             popover.sourceRect = sender.bounds
         }
         present(sheet, animated: true)
+    }
+
+    private func showScenarios(from sender: UIButton) {
+        guard !scenarios.isEmpty else {
+            showMessage(title: "Сценарии", message: "Яндекс не вернул список сценариев.")
+            return
+        }
+        let sheet = UIAlertController(title: "Сценарии", message: "Выберите сценарий для запуска", preferredStyle: .actionSheet)
+        for scenario in scenarios {
+            let action = UIAlertAction(title: scenario.name + (scenario.isActive ? "" : " — неактивен"), style: .default) { [weak self] _ in
+                self?.confirmScenario(scenario)
+            }
+            action.isEnabled = scenario.isActive
+            sheet.addAction(action)
+        }
+        sheet.addAction(UIAlertAction(title: "Закрыть", style: .cancel))
+        if let popover = sheet.popoverPresentationController {
+            popover.sourceView = sender
+            popover.sourceRect = sender.bounds
+        }
+        present(sheet, animated: true)
+    }
+
+    private func confirmScenario(_ scenario: YandexScenario) {
+        let alert = UIAlertController(title: scenario.name, message: "Запустить этот сценарий в доме?", preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "Отмена", style: .cancel))
+        alert.addAction(UIAlertAction(title: "Запустить", style: .default) { [weak self] _ in
+            YandexAPI.shared.runScenario(scenario) { result in
+                DispatchQueue.main.async {
+                    switch result {
+                    case .success:
+                        self?.showMessage(title: "Сценарий отправлен", message: "Яндекс подтвердил запуск сценария «\\(scenario.name)».")
+                    case .failure(let error):
+                        self?.showMessage(title: "Не удалось запустить", message: error.localizedDescription)
+                    }
+                    self?.updateDiagnosticsOnScreen()
+                }
+            }
+        })
+        present(alert, animated: true)
     }
 
     private func showDeviceActions(_ device: YandexDevice) {
