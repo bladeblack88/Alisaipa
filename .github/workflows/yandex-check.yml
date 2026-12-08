@@ -19,67 +19,79 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Проверить API Яндекса
+      - name: Проверить официальные и дополнительные read-only методы API
         env:
           YANDEX_OAUTH_TOKEN: ${{ secrets.YANDEX_OAUTH_TOKEN }}
         run: |
-          set +e
-          if [ -z "${YANDEX_OAUTH_TOKEN:-}" ]; then
-            printf '{"ok":false,"state":"secret_missing","message":"В GitHub не настроен секрет YANDEX_OAUTH_TOKEN","checked_at":"%s"}\n' "$(date -u +%FT%TZ)" > docs/yandex-status.json
-          else
-            HTTP_CODE=$(curl --silent --show-error --connect-timeout 15 --max-time 40 \
-              -H "Authorization: Bearer ${YANDEX_OAUTH_TOKEN}" \
-              -H "Accept: application/json" \
-              -o /tmp/yandex-response.json -w "%{http_code}" \
-              https://api.iot.yandex.net/v1.0/user/info 2>/tmp/yandex-curl-error.txt)
-            CURL_EXIT=$?
-            export HTTP_CODE CURL_EXIT
-            python3 <<'PY'
-          import json, os, datetime
-          code = os.environ.get("HTTP_CODE", "")
-          curl_exit = int(os.environ.get("CURL_EXIT", "0") or 0)
+          python3 <<'PY'
+          import json, os, datetime, urllib.request, urllib.error
+
+          token = os.environ.get("YANDEX_OAUTH_TOKEN", "")
           now = datetime.datetime.now(datetime.timezone.utc).isoformat()
-          result = {"checked_at": now, "http_status": int(code) if code.isdigit() else None}
+          result = {"checked_at": now}
 
-          def array_info(data, key):
-              value = data.get(key) if isinstance(data, dict) else None
-              if not isinstance(value, list):
-                  return {"count": None, "item_keys": []}
-              item_keys = sorted({k for item in value[:5] if isinstance(item, dict) for k in item.keys()})
-              return {"count": len(value), "item_keys": item_keys}
-
-          if curl_exit:
-              result.update(ok=False, state="network_error", message="Не удалось подключиться к API Яндекса (ошибка сети)")
+          if not token:
+              result.update(ok=False, state="secret_missing",
+                            message="В GitHub не настроен секрет YANDEX_OAUTH_TOKEN")
           else:
-              try:
-                  with open("/tmp/yandex-response.json", encoding="utf-8") as f:
-                      data = json.load(f)
-              except Exception:
-                  data = {}
-              if code == "200":
-                  arrays = {key: array_info(data, key) for key in ("devices", "households", "rooms", "groups", "scenarios")}
-                  result.update(
-                      ok=True, state="ok",
-                      devices_count=arrays["devices"]["count"],
-                      households_count=arrays["households"]["count"],
-                      rooms_count=arrays["rooms"]["count"],
-                      groups_count=arrays["groups"]["count"],
-                      scenarios_count=arrays["scenarios"]["count"],
-                      array_details=arrays,
-                      devices_key_present=isinstance(data, dict) and "devices" in data,
-                      response_keys=sorted(data.keys()) if isinstance(data, dict) else [],
-                      request_id=data.get("request_id") if isinstance(data, dict) else None,
-                      message="API ответил успешно; значения полей и имена устройств не публикуются"
-                  )
-              else:
-                  msg = data.get("message") or data.get("error") or "Яндекс вернул ошибку"
-                  result.update(ok=False, state="api_error", message=str(msg)[:240],
-                                request_id=data.get("request_id"))
+              base = "https://api.iot.yandex.net/v1.0"
+              headers = {"Authorization": "Bearer " + token,
+                         "Accept": "application/json"}
+              probes = {}
+              for label, path in (
+                  ("user_info", "/user/info"),
+                  ("devices_collection", "/devices"),
+                  ("households_collection", "/households"),
+              ):
+                  req = urllib.request.Request(base + path, headers=headers, method="GET")
+                  try:
+                      with urllib.request.urlopen(req, timeout=35) as response:
+                          code = response.status
+                          raw = response.read()
+                  except urllib.error.HTTPError as error:
+                      code = error.code
+                      raw = error.read()
+                  except Exception as error:
+                      probes[label] = {"http_status": None,
+                                       "error_type": type(error).__name__}
+                      continue
+
+                  try:
+                      data = json.loads(raw.decode("utf-8"))
+                  except Exception:
+                      data = {}
+
+                  entry = {"http_status": code}
+                  if isinstance(data, dict):
+                      entry["api_status"] = data.get("status")
+                      entry["response_keys"] = sorted(data.keys())
+                      if data.get("request_id"):
+                          entry["request_id"] = data["request_id"]
+                      if isinstance(data.get("message"), str):
+                          entry["message"] = data["message"][:180]
+                      if label == "user_info":
+                          for key in ("devices", "rooms", "groups", "households", "scenarios"):
+                              value = data.get(key)
+                              entry[key + "_count"] = len(value) if isinstance(value, list) else None
+                          entry["device_capability_count"] = sum(
+                              len(d.get("capabilities", []))
+                              for d in data.get("devices", [])
+                              if isinstance(d, dict) and isinstance(d.get("capabilities", []), list)
+                          ) if isinstance(data.get("devices"), list) else None
+                  probes[label] = entry
+
+              main = probes.get("user_info", {})
+              result.update(
+                  ok=main.get("http_status") == 200 and main.get("api_status") == "ok",
+                  state="ok" if main.get("http_status") == 200 and main.get("api_status") == "ok" else "api_error",
+                  probes=probes,
+                  message="Проверены user/info и два дополнительных GET-адреса; токен, имена и ID устройств не публикуются"
+              )
+
           with open("docs/yandex-status.json", "w", encoding="utf-8") as f:
               json.dump(result, f, ensure_ascii=False, indent=2)
               f.write("\n")
           PY
-          fi
 
       - name: Опубликовать результат для главной страницы
         run: |
