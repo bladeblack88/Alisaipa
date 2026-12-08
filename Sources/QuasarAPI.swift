@@ -215,15 +215,19 @@ final class QuasarAPI {
                     return
                 }
                 let metrics = Self.findMetrics(in: object)
-                guard !metrics.isEmpty else { return }
+                guard !metrics.isEmpty else {
+                    DiagnosticsLogger.shared.write("QUASAR: подробности «\(device.name)» получены, но распознанных показаний нет; ключи ответа=[\(object.keys.sorted().joined(separator: ","))].")
+                    return
+                }
                 lock.lock()
+                let mergedMetrics = device.metrics + metrics
                 enriched[index] = YandexDevice(id: device.id, name: device.name, type: device.type,
                     itemType: device.itemType, isOn: device.isOn, supportsOnOff: device.supportsOnOff,
-                    metrics: metrics, isAvailable: device.isAvailable)
+                    metrics: Array(NSOrderedSet(array: mergedMetrics)) as? [String] ?? mergedMetrics,
+                    isAvailable: device.isAvailable)
                 lock.unlock()
-                if metrics.contains(where: { $0.lowercased().contains("температура:") }) {
-                    DiagnosticsLogger.shared.write("QUASAR: получено показание температуры датчика «\(device.name)».")
-                }
+                let metricNames = metrics.map { $0.components(separatedBy: ":").first ?? $0 }.joined(separator: ", ")
+                DiagnosticsLogger.shared.write("QUASAR: «\(device.name)» — получены свойства: \(metricNames).")
             }
         }
         group.notify(queue: .global(qos: .userInitiated)) {
@@ -231,23 +235,26 @@ final class QuasarAPI {
         }
     }
 
+    // В ответах Quasar свойства могут находиться на разных уровнях дерева.
+    // Не прекращаем поиск после первого массива properties: у него могут быть,
+    // например, только влажность/батарея, а температура — во вложенном объекте.
     private static func findMetrics(in object: [String: Any]) -> [String] {
-        if let properties = object["properties"] as? [[String: Any]] {
-            let metrics = readMetrics(properties)
-            if !metrics.isEmpty { return metrics }
-        }
-        for value in object.values {
-            if let nested = value as? [String: Any] {
-                let metrics = findMetrics(in: nested)
-                if !metrics.isEmpty { return metrics }
-            } else if let array = value as? [[String: Any]] {
-                for item in array {
-                    let metrics = findMetrics(in: item)
-                    if !metrics.isEmpty { return metrics }
+        var found: [String] = []
+        func walk(_ value: Any) {
+            if let dictionary = value as? [String: Any] {
+                if let properties = dictionary["properties"] as? [[String: Any]] {
+                    found.append(contentsOf: readMetrics(properties))
                 }
+                // Некоторые ответы возвращают само свойство, а не массив properties.
+                found.append(contentsOf: readMetrics([dictionary]))
+                for nested in dictionary.values { walk(nested) }
+            } else if let array = value as? [Any] {
+                for item in array { walk(item) }
             }
         }
-        return []
+        walk(object)
+        var seen = Set<String>()
+        return found.filter { seen.insert($0).inserted }
     }
 
     private static func readAvailability(_ raw: [String: Any]) -> Bool? {
@@ -271,8 +278,16 @@ final class QuasarAPI {
         ]
         return properties.compactMap { property in
             let state = property["state"] as? [String: Any]
-            let instance = state?["instance"] as? String ?? property["instance"] as? String ?? ""
-            guard let title = titles[instance], let value = state?["value"] ?? property["value"] else { return nil }
+            let parameters = property["parameters"] as? [String: Any]
+            let stateParameters = state?["parameters"] as? [String: Any]
+            let instance = state?["instance"] as? String
+                ?? property["instance"] as? String
+                ?? parameters?["instance"] as? String
+                ?? stateParameters?["instance"] as? String
+                ?? ""
+            guard let title = titles[instance] else { return nil }
+            let rawValue = state?["value"] ?? property["value"]
+            guard let value = rawValue, !(value is NSNull) else { return nil }
             let suffix = instance == "temperature" ? "°" : (instance == "humidity" ? "%" : (instance == "pressure" ? " мм" : (instance == "battery_level" ? "%" : "")))
             return "\(title): \(value)\(suffix)"
         }
