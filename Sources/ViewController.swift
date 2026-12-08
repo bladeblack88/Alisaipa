@@ -232,7 +232,7 @@ final class ViewController: UIViewController {
                     self.connectionOK = true
                     self.statusLabel.text = "ЯНДЕКС: OK · ДОМОВ \(home.households.count) · УСТР. \(home.devices.count)"
                     self.statusLabel.textColor = UIColor(red: 0.35, green: 0.92, blue: 0.68, alpha: 1)
-                    self.qrButton.isHidden = true
+                    self.qrButton.isHidden = false // QR-вход Quasar нужен даже при успешном ответе официального API
                     self.renderDeviceButtons()
                     self.updateTiles()
                     self.updateDiagnosticsOnScreen()
