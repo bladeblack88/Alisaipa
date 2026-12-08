@@ -34,6 +34,7 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
     private let climateTemperatureLabel = UILabel()
     private let climateHumidityLabel = UILabel()
     private let weatherLabel = UILabel()
+    private let weatherIconLabel = UILabel()
     private let weatherTemperatureLabel = UILabel()
     private let weatherFeelsLikeLabel = UILabel()
     private let weatherHumidityLabel = UILabel()
@@ -197,15 +198,25 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         ])
         let weatherCard = UIView()
         weatherCard.backgroundColor = UIColor(red: 0.035, green: 0.12, blue: 0.20, alpha: 1)
-        weatherCard.layer.cornerRadius = 12
-        weatherCard.layer.borderWidth = 1
-        weatherCard.layer.borderColor = UIColor(red: 0.30, green: 0.66, blue: 1, alpha: 0.65).cgColor
+        weatherCard.layer.cornerRadius = 16
+        weatherCard.layer.borderWidth = 1.2
+        weatherCard.layer.borderColor = UIColor(red: 0.30, green: 0.66, blue: 1, alpha: 0.75).cgColor
+        weatherCard.layer.shadowColor = UIColor(red: 0.20, green: 0.55, blue: 1, alpha: 1).cgColor
+        weatherCard.layer.shadowOpacity = 0.20
+        weatherCard.layer.shadowRadius = 10
         weatherLabel.text = "ДОНЕЦК · ЗАГРУЗКА ПОГОДЫ…"
         weatherLabel.textColor = UIColor(red: 0.65, green: 0.84, blue: 1, alpha: 1)
-        weatherLabel.font = UIFont.systemFont(ofSize: 11, weight: .semibold)
-        weatherLabel.textAlignment = .center
+        weatherLabel.font = UIFont.systemFont(ofSize: 11, weight: .bold)
+        weatherLabel.textAlignment = .left
         weatherLabel.adjustsFontSizeToFitWidth = true
         weatherLabel.minimumScaleFactor = 0.8
+
+        weatherIconLabel.text = "☁️"
+        weatherIconLabel.font = UIFont.systemFont(ofSize: 66)
+        weatherIconLabel.textAlignment = .center
+        weatherIconLabel.contentMode = .center
+        weatherIconLabel.translatesAutoresizingMaskIntoConstraints = false
+        weatherIconLabel.widthAnchor.constraint(equalToConstant: 92).isActive = true
 
         let temperatureCaption = UILabel()
         temperatureCaption.text = "ТЕМПЕРАТУРА"
@@ -213,20 +224,21 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         feelsCaption.text = "ОЩУЩАЕТСЯ КАК"
         for label in [temperatureCaption, feelsCaption] {
             label.textColor = UIColor(red: 0.60, green: 0.76, blue: 0.88, alpha: 1)
-            label.font = UIFont.systemFont(ofSize: 9, weight: .bold)
+            label.font = UIFont.systemFont(ofSize: 10, weight: .bold)
             label.textAlignment = .center
         }
         for label in [weatherTemperatureLabel, weatherFeelsLikeLabel] {
             label.text = "—°"
             label.textColor = .white
-            label.font = UIFont.systemFont(ofSize: 36, weight: .bold)
+            label.font = UIFont.systemFont(ofSize: 48, weight: .heavy)
             label.adjustsFontSizeToFitWidth = true
-            label.minimumScaleFactor = 0.7
+            label.minimumScaleFactor = 0.75
             label.textAlignment = .center
+            label.minimumScaleFactor = 0.7
         }
         weatherHumidityLabel.text = "ВЛАЖНОСТЬ —%"
         weatherHumidityLabel.textColor = UIColor(red: 0.65, green: 0.84, blue: 1, alpha: 1)
-        weatherHumidityLabel.font = UIFont.systemFont(ofSize: 10, weight: .semibold)
+        weatherHumidityLabel.font = UIFont.systemFont(ofSize: 11, weight: .semibold)
         weatherHumidityLabel.textAlignment = .center
 
         let temperatureColumn = UIStackView(arrangedSubviews: [temperatureCaption, weatherTemperatureLabel])
@@ -241,22 +253,26 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         valuesRow.axis = .horizontal
         valuesRow.alignment = .center
         valuesRow.distribution = .fillEqually
-        valuesRow.spacing = 4
+        valuesRow.spacing = 5
 
-        let weatherStack = UIStackView(arrangedSubviews: [weatherLabel, valuesRow, weatherHumidityLabel])
-        weatherStack.axis = .vertical
-        weatherStack.alignment = .fill
-        weatherStack.distribution = .fill
-        weatherStack.spacing = 2
-        weatherStack.translatesAutoresizingMaskIntoConstraints = false
-        weatherCard.addSubview(weatherStack)
+        let weatherDetails = UIStackView(arrangedSubviews: [weatherLabel, valuesRow, weatherHumidityLabel])
+        weatherDetails.axis = .vertical
+        weatherDetails.alignment = .fill
+        weatherDetails.distribution = .fill
+        weatherDetails.spacing = 4
+        let weatherContent = UIStackView(arrangedSubviews: [weatherIconLabel, weatherDetails])
+        weatherContent.axis = .horizontal
+        weatherContent.alignment = .center
+        weatherContent.spacing = 4
+        weatherContent.translatesAutoresizingMaskIntoConstraints = false
+        weatherCard.addSubview(weatherContent)
         NSLayoutConstraint.activate([
-            weatherCard.heightAnchor.constraint(equalToConstant: 104),
-            weatherCard.widthAnchor.constraint(equalToConstant: 250),
-            weatherStack.leadingAnchor.constraint(equalTo: weatherCard.leadingAnchor, constant: 7),
-            weatherStack.trailingAnchor.constraint(equalTo: weatherCard.trailingAnchor, constant: -7),
-            weatherStack.topAnchor.constraint(equalTo: weatherCard.topAnchor, constant: 5),
-            weatherStack.bottomAnchor.constraint(equalTo: weatherCard.bottomAnchor, constant: -5)
+            weatherCard.heightAnchor.constraint(equalToConstant: 132),
+            weatherCard.widthAnchor.constraint(equalToConstant: 340),
+            weatherContent.leadingAnchor.constraint(equalTo: weatherCard.leadingAnchor, constant: 7),
+            weatherContent.trailingAnchor.constraint(equalTo: weatherCard.trailingAnchor, constant: -7),
+            weatherContent.topAnchor.constraint(equalTo: weatherCard.topAnchor, constant: 6),
+            weatherContent.bottomAnchor.constraint(equalTo: weatherCard.bottomAnchor, constant: -6)
         ])
         let climateWeatherStack = UIStackView(arrangedSubviews: [weatherCard, climateCard])
         climateWeatherStack.axis = .vertical
@@ -460,16 +476,63 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
                     self.weatherFeelsLikeLabel.text = "\(weather.feelsLike > 0 ? "+" : "")\(weather.feelsLike)°"
                     self.weatherHumidityLabel.text = "ВЛАЖНОСТЬ \(weather.humidity)%"
                     self.weatherLabel.textColor = UIColor(red: 0.65, green: 0.84, blue: 1, alpha: 1)
+                    self.updateWeatherAnimation(for: weather.condition)
                 case .failure(let error):
                     self.weatherLabel.text = "ДОНЕЦК · ПОГОДА НЕДОСТУПНА"
                     self.weatherTemperatureLabel.text = "—°"
                     self.weatherFeelsLikeLabel.text = "—°"
                     self.weatherHumidityLabel.text = "ПРОВЕРЬТЕ ПОДКЛЮЧЕНИЕ"
                     self.weatherLabel.textColor = UIColor(red: 1, green: 0.55, blue: 0.48, alpha: 1)
+                    self.updateWeatherAnimation(for: "облачно")
                     DiagnosticsLogger.shared.write("ОШИБКА ПОГОДЫ: \(error.localizedDescription)")
                     self.updateDiagnosticsOnScreen()
                 }
             }
+        }
+    }
+
+    private func updateWeatherAnimation(for condition: String) {
+        let value = condition.lowercased()
+        let symbol: String
+        let animation: CAAnimation?
+        if value.contains("снег") || value.contains("snow") {
+            symbol = "❄️"
+            let drift = CABasicAnimation(keyPath: "transform.translation.y")
+            drift.fromValue = -5
+            drift.toValue = 5
+            drift.duration = 1.8
+            drift.autoreverses = true
+            drift.repeatCount = .infinity
+            animation = drift
+        } else if value.contains("дожд") || value.contains("лив") || value.contains("морос") || value.contains("гроза") {
+            symbol = value.contains("гроза") ? "🌩️" : "🌧️"
+            let drops = CAKeyframeAnimation(keyPath: "transform.translation.y")
+            drops.values = [-5, 6, -5]
+            drops.duration = 0.75
+            drops.repeatCount = .infinity
+            animation = drops
+        } else if value.contains("ясно") || value.contains("солнеч") {
+            symbol = "☀️"
+            let spin = CABasicAnimation(keyPath: "transform.rotation.z")
+            spin.fromValue = 0
+            spin.toValue = Double.pi * 2
+            spin.duration = 18
+            spin.repeatCount = .infinity
+            animation = spin
+        } else {
+            symbol = "☁️"
+            let drift = CABasicAnimation(keyPath: "transform.translation.x")
+            drift.fromValue = -5
+            drift.toValue = 5
+            drift.duration = 3.2
+            drift.autoreverses = true
+            drift.repeatCount = .infinity
+            animation = drift
+        }
+        weatherIconLabel.layer.removeAllAnimations()
+        weatherIconLabel.text = symbol
+        if let animation = animation {
+            weatherIconLabel.layer.add(animation, forKey: "myhome.weather")
         }
     }
 
