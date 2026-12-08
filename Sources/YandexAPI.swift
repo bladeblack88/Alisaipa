@@ -3,7 +3,14 @@ import Foundation
 struct YandexHomeInfo {
     let devices: [YandexDevice]
     let households: [String]
+    let scenarios: [YandexScenario]
     let requestID: String
+}
+
+struct YandexScenario {
+    let id: String
+    let name: String
+    let isActive: Bool
 }
 
 struct YandexDevice {
@@ -90,16 +97,20 @@ final class YandexAPI {
                                         supportsOnOff: onOff != nil)
                 }
                 let households = (object["households"] as? [[String: Any]] ?? []).compactMap { $0["name"] as? String }
+                let scenarios = (object["scenarios"] as? [[String: Any]] ?? []).compactMap { raw -> YandexScenario? in
+                    guard let id = raw["id"] as? String, let name = raw["name"] as? String else { return nil }
+                    return YandexScenario(id: id, name: name, isActive: raw["is_active"] as? Bool ?? true)
+                }
                 let requestID = object["request_id"] as? String ?? "нет"
                 let keys = object.keys.sorted().joined(separator: ",")
-                DiagnosticsLogger.shared.write("ОТВЕТ user/info: ключи=[\(keys)], домов=\(households.count), устройств в JSON=\(rawDevices.count), распознано=\(devices.count), request_id=\(requestID)")
+                DiagnosticsLogger.shared.write("ОТВЕТ user/info: ключи=[\(keys)], домов=\(households.count), устройств в JSON=\(rawDevices.count), распознано=\(devices.count), сценариев=\(scenarios.count), request_id=\(requestID)")
                 if rawDevices.count != devices.count {
                     DiagnosticsLogger.shared.write("ПРЕДУПРЕЖДЕНИЕ: часть записей устройств не распознана (нет id или name)")
                 }
                 if !object.keys.contains("devices") {
                     DiagnosticsLogger.shared.write("ПРЕДУПРЕЖДЕНИЕ: в ответе отсутствует ключ devices")
                 }
-                completion(.success(YandexHomeInfo(devices: devices, households: households, requestID: requestID)))
+                completion(.success(YandexHomeInfo(devices: devices, households: households, scenarios: scenarios, requestID: requestID)))
             }
         }
     }
@@ -128,6 +139,32 @@ final class YandexAPI {
                 } else {
                     completion(.failure(NSError(domain: "YandexAPI", code: 2,
                         userInfo: [NSLocalizedDescriptionKey: "Яндекс не подтвердил выполнение команды."])))
+                }
+            }
+        }
+    }
+
+    func runScenario(_ scenario: YandexScenario, completion: @escaping (Result<Void, Error>) -> Void) {
+        guard scenario.isActive else {
+            completion(.failure(NSError(domain: "YandexAPI", code: 3,
+                userInfo: [NSLocalizedDescriptionKey: "Этот сценарий сейчас неактивен."])))
+            return
+        }
+        DiagnosticsLogger.shared.write("Запуск сценария: \\(scenario.name)")
+        request(path: "scenarios/\\(scenario.id)/actions", method: "POST", body: nil) { result in
+            switch result {
+            case .failure(let error):
+                DiagnosticsLogger.shared.write("ОШИБКА запуска сценария: \\(error.localizedDescription)")
+                completion(.failure(error))
+            case .success(let object):
+                let status = object["status"] as? String ?? "не указан"
+                let requestID = object["request_id"] as? String ?? "нет"
+                DiagnosticsLogger.shared.write("Ответ сценария: status=\\(status), request_id=\\(requestID)")
+                if status == "ok" {
+                    completion(.success(()))
+                } else {
+                    completion(.failure(NSError(domain: "YandexAPI", code: 4,
+                        userInfo: [NSLocalizedDescriptionKey: object["message"] as? String ?? "Яндекс не подтвердил запуск сценария."])))
                 }
             }
         }
