@@ -193,7 +193,7 @@ final class ViewController: UIViewController {
                 button.backgroundColor = on ? UIColor(red: 0.08, green: 0.25, blue: 0.39, alpha: 1) : UIColor(white: 0.20, alpha: 1)
                 icon?.textColor = on ? UIColor(red: 0.48, green: 0.78, blue: 1, alpha: 1) : .lightGray
                 caption?.text = unknown ? "\(items.count) УСТР. · ЧАСТИЧНО" : "\(items.count) УСТР. · \(on ? "ЕСТЬ АКТИВНЫЕ" : "ВЫКЛЮЧЕНО")"
-                caption?.textColor = unknown ? .systemOrange : (on ? UIColor(red: 0.48, green: 0.78, blue: 1, alpha: 1) : .lightGray)
+                caption?.textColor = unknown ? UIColor(red: 1, green: 0.65, blue: 0.20, alpha: 1) : (on ? UIColor(red: 0.48, green: 0.78, blue: 1, alpha: 1) : .lightGray)
             }
         }
     }
