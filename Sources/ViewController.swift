@@ -26,12 +26,14 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
     private let statusLabel = UILabel()
     private let diagnosticsView = UITextView()
     private let hiddenDevicesKey = "MYHOME.HiddenDeviceIDs"
+    private let customDeviceNamesKey = "MYHOME.CustomDeviceNames"
     private let deviceOrderKey = "MYHOME.DeviceOrder"
     private var hiddenDeviceIDs = Set<String>()
     private var deviceOrderIDs: [String] = []
     private var isEditingDevices = false
     private var qrButton: UIButton!
     private var editButton: UIButton!
+    private var cameraButton: UIButton!
     private let climateTemperatureLabel = UILabel()
     private let climateHumidityLabel = UILabel()
     private let weatherLabel = UILabel()
@@ -191,7 +193,7 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         climateCard.addSubview(climateValues)
         NSLayoutConstraint.activate([
             climateCard.heightAnchor.constraint(equalToConstant: 58),
-            climateCard.widthAnchor.constraint(equalToConstant: 250),
+            climateCard.widthAnchor.constraint(equalTo: root.widthAnchor, multiplier: 0.5),
             climateValues.leadingAnchor.constraint(equalTo: climateCard.leadingAnchor, constant: 8),
             climateValues.trailingAnchor.constraint(equalTo: climateCard.trailingAnchor, constant: -8),
             climateValues.topAnchor.constraint(equalTo: climateCard.topAnchor, constant: 4),
@@ -269,7 +271,7 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         weatherCard.addSubview(weatherContent)
         NSLayoutConstraint.activate([
             weatherCard.heightAnchor.constraint(equalToConstant: 148),
-            weatherCard.widthAnchor.constraint(equalToConstant: 340),
+            weatherCard.widthAnchor.constraint(equalTo: root.widthAnchor, multiplier: 0.5),
             weatherContent.leadingAnchor.constraint(equalTo: weatherCard.leadingAnchor, constant: 7),
             weatherContent.trailingAnchor.constraint(equalTo: weatherCard.trailingAnchor, constant: -7),
             weatherContent.topAnchor.constraint(equalTo: weatherCard.topAnchor, constant: 6),
@@ -281,6 +283,23 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         climateWeatherStack.distribution = .fill
         climateWeatherStack.spacing = 4
         root.addArrangedSubview(climateWeatherStack)
+
+        cameraButton = UIButton(type: .custom)
+        cameraButton.backgroundColor = UIColor(red: 0.035, green: 0.12, blue: 0.20, alpha: 1)
+        cameraButton.layer.cornerRadius = 13
+        cameraButton.layer.borderWidth = 1.3
+        cameraButton.layer.borderColor = UIColor(red: 0.20, green: 0.72, blue: 1, alpha: 0.8).cgColor
+        cameraButton.layer.shadowColor = UIColor(red: 0.16, green: 0.62, blue: 1, alpha: 1).cgColor
+        cameraButton.layer.shadowOpacity = 0.35
+        cameraButton.layer.shadowRadius = 9
+        cameraButton.layer.shadowOffset = .zero
+        cameraButton.setTitle("◉  ОТКРЫТЬ КАМЕРУ IVIDEON", for: .normal)
+        cameraButton.setTitleColor(UIColor(red: 0.55, green: 0.83, blue: 1, alpha: 1), for: .normal)
+        cameraButton.titleLabel?.font = UIFont.systemFont(ofSize: 14, weight: .bold)
+        cameraButton.heightAnchor.constraint(equalToConstant: 48).isActive = true
+        cameraButton.widthAnchor.constraint(equalTo: root.widthAnchor, multiplier: 0.5).isActive = true
+        cameraButton.addTarget(self, action: #selector(openIvideonCamera), for: .touchUpInside)
+        root.addArrangedSubview(cameraButton)
 
         diagnosticsView.translatesAutoresizingMaskIntoConstraints = false
         diagnosticsView.backgroundColor = UIColor(white: 0.10, alpha: 1)
@@ -695,6 +714,40 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         return "⌂"
     }
 
+    private func displayName(for device: YandexDevice) -> String {
+        let names = UserDefaults.standard.dictionary(forKey: customDeviceNamesKey) as? [String: String] ?? [:]
+        return names[device.id] ?? device.name
+    }
+
+    private func renameDevice(_ device: YandexDevice) {
+        let alert = UIAlertController(title: "Название устройства",
+                                      message: "Новое название будет сохранено на этом iPad.",
+                                      preferredStyle: .alert)
+        alert.addTextField { field in
+            field.text = self.displayName(for: device)
+            field.clearButtonMode = .whileEditing
+            field.autocapitalizationType = .sentences
+        }
+        alert.addAction(UIAlertAction(title: "Отмена", style: .cancel))
+        alert.addAction(UIAlertAction(title: "Сохранить", style: .default) { [weak self, weak alert] _ in
+            guard let self = self,
+                  let value = alert?.textFields?.first?.text?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  !value.isEmpty else { return }
+            var names = UserDefaults.standard.dictionary(forKey: self.customDeviceNamesKey) as? [String: String] ?? [:]
+            if value == device.name { names.removeValue(forKey: device.id) }
+            else { names[device.id] = value }
+            UserDefaults.standard.set(names, forKey: self.customDeviceNamesKey)
+            self.renderDeviceButtons()
+        })
+        present(alert, animated: true)
+    }
+
+    @objc private func openIvideonCamera() {
+        let controller = IvideonFullscreenViewController()
+        controller.modalPresentationStyle = .fullScreen
+        present(controller, animated: true)
+    }
+
     private func makeDeviceButton(_ device: YandexDevice, index: Int) -> UIButton {
         let button = UIButton(type: .custom)
         button.tag = index
@@ -705,14 +758,14 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         let isOn = device.isOn == true
         let accent = isOn
             ? UIColor(red: 0.12, green: 0.98, blue: 0.84, alpha: 1)
-            : UIColor(red: 0.12, green: 0.68, blue: 0.66, alpha: 1)
+            : UIColor(white: 0.62, alpha: 1)
         button.backgroundColor = isOn
             ? UIColor(red: 0.025, green: 0.22, blue: 0.21, alpha: 1)
-            : UIColor(red: 0.045, green: 0.13, blue: 0.15, alpha: 1)
-        button.layer.borderColor = accent.withAlphaComponent(isOn ? 0.95 : 0.55).cgColor
+            : UIColor(white: 0.13, alpha: 1)
+        button.layer.borderColor = accent.withAlphaComponent(isOn ? 0.95 : 0.38).cgColor
         button.layer.shadowColor = accent.cgColor
-        button.layer.shadowOpacity = isOn ? 0.48 : 0.22
-        button.layer.shadowRadius = isOn ? 13 : 7
+        button.layer.shadowOpacity = isOn ? 0.48 : 0.04
+        button.layer.shadowRadius = isOn ? 13 : 2
         button.layer.shadowOffset = .zero
 
         // Мягкое бирюзовое свечение по внутреннему краю плитки.
@@ -720,10 +773,10 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         innerGlow.frame = CGRect(x: 3, y: 3, width: 1, height: 1)
         innerGlow.path = UIBezierPath(roundedRect: button.bounds.insetBy(dx: 5, dy: 5), cornerRadius: 14).cgPath
         innerGlow.fillColor = UIColor.clear.cgColor
-        innerGlow.strokeColor = accent.withAlphaComponent(isOn ? 0.42 : 0.20).cgColor
+        innerGlow.strokeColor = accent.withAlphaComponent(isOn ? 0.42 : 0.04).cgColor
         innerGlow.lineWidth = 2
         innerGlow.shadowColor = accent.cgColor
-        innerGlow.shadowOpacity = isOn ? 0.85 : 0.42
+        innerGlow.shadowOpacity = isOn ? 0.85 : 0.03
         innerGlow.shadowRadius = 9
         innerGlow.shadowOffset = .zero
         button.layer.addSublayer(innerGlow)
@@ -731,15 +784,15 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         let icon = UILabel()
         icon.text = deviceIcon(for: device)
         icon.font = UIFont.systemFont(ofSize: 48, weight: .medium)
-        icon.textColor = UIColor(red: 0.35, green: 1.0, blue: 0.86, alpha: 1)
+        icon.textColor = accent
         icon.adjustsFontSizeToFitWidth = true
         icon.minimumScaleFactor = 0.9
         icon.textAlignment = .center
         icon.tag = 201
 
         let name = UILabel()
-        name.text = device.name
-        name.textColor = UIColor(red: 0.90, green: 1.0, blue: 0.98, alpha: 1)
+        name.text = displayName(for: device)
+        name.textColor = isOn ? UIColor(red: 0.90, green: 1.0, blue: 0.98, alpha: 1) : UIColor(white: 0.78, alpha: 1)
         name.font = UIFont.systemFont(ofSize: 10, weight: .semibold)
         name.textAlignment = .center
         name.numberOfLines = 1
@@ -749,7 +802,7 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         state.text = device.metrics.isEmpty
             ? (device.isOn == true ? "● ВКЛЮЧЕНО" : (device.isOn == false ? "○ ВЫКЛЮЧЕНО" : (device.supportsOnOff ? "СОСТОЯНИЕ — ?" : "НЕТ ПЕРЕКЛЮЧАТЕЛЯ")))
             : device.metrics.joined(separator: "  ·  ")
-        state.textColor = device.metrics.isEmpty ? accent : UIColor(red: 0.30, green: 1.0, blue: 0.82, alpha: 1)
+        state.textColor = isOn ? (device.metrics.isEmpty ? accent : UIColor(red: 0.30, green: 1.0, blue: 0.82, alpha: 1)) : UIColor(white: 0.58, alpha: 1)
         state.font = UIFont.systemFont(ofSize: 7, weight: .bold)
         state.textAlignment = .center
         state.numberOfLines = 1
@@ -910,29 +963,28 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
 
     private func updateDeviceButton(_ button: UIButton, device: YandexDevice) {
         let isOn = device.isOn == true
-        let accent = isOn
-            ? UIColor(red: 0.12, green: 0.98, blue: 0.84, alpha: 1)
-            : UIColor(red: 0.12, green: 0.68, blue: 0.66, alpha: 1)
-        button.backgroundColor = isOn
-            ? UIColor(red: 0.025, green: 0.22, blue: 0.21, alpha: 1)
-            : UIColor(red: 0.045, green: 0.13, blue: 0.15, alpha: 1)
-        button.layer.borderColor = accent.withAlphaComponent(isOn ? 0.95 : 0.55).cgColor
+        let accent = isOn ? UIColor(red: 0.12, green: 0.98, blue: 0.84, alpha: 1) : UIColor(white: 0.62, alpha: 1)
+        button.backgroundColor = isOn ? UIColor(red: 0.025, green: 0.22, blue: 0.21, alpha: 1) : UIColor(white: 0.13, alpha: 1)
+        button.layer.borderColor = accent.withAlphaComponent(isOn ? 0.95 : 0.38).cgColor
         button.layer.shadowColor = accent.cgColor
-        button.layer.shadowOpacity = isOn ? 0.48 : 0.22
-        button.layer.shadowRadius = isOn ? 13 : 7
-        (button.viewWithTag(201) as? UILabel)?.textColor = UIColor(red: 0.35, green: 1, blue: 0.86, alpha: 1)
+        button.layer.shadowOpacity = isOn ? 0.48 : 0.04
+        button.layer.shadowRadius = isOn ? 13 : 2
+        (button.viewWithTag(201) as? UILabel)?.textColor = accent
         let state = button.viewWithTag(202) as? UILabel
         state?.text = device.metrics.isEmpty
             ? (device.isOn == true ? "● ВКЛЮЧЕНО" : (device.isOn == false ? "○ ВЫКЛЮЧЕНО" : "СОСТОЯНИЕ — ?"))
             : device.metrics.joined(separator: "  ·  ")
-        state?.textColor = device.metrics.isEmpty ? accent : UIColor(red: 0.30, green: 1.0, blue: 0.82, alpha: 1)
+        state?.textColor = isOn ? (device.metrics.isEmpty ? accent : UIColor(red: 0.30, green: 1.0, blue: 0.82, alpha: 1)) : UIColor(white: 0.58, alpha: 1)
     }
 
     @objc private func deviceButtonTapped(_ sender: UIButton) {
         guard devices.indices.contains(sender.tag) else { return }
         let device = devices[sender.tag]
-        guard device.supportsOnOff, !isEditingDevices,
-              !pendingDeviceActions.contains(device.id) else { return }
+        if isEditingDevices {
+            renameDevice(device)
+            return
+        }
+        guard device.supportsOnOff, !pendingDeviceActions.contains(device.id) else { return }
 
         // Мгновенно показываем ожидаемое состояние, не дожидаясь сети.
         let target = device.isOn != true
