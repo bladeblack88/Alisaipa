@@ -150,16 +150,16 @@ final class YandexAPI {
                 userInfo: [NSLocalizedDescriptionKey: "Этот сценарий сейчас неактивен."])))
             return
         }
-        DiagnosticsLogger.shared.write("Запуск сценария: \\(scenario.name)")
-        request(path: "scenarios/\\(scenario.id)/actions", method: "POST", body: nil) { result in
+        DiagnosticsLogger.shared.write("Запуск сценария: \(scenario.name)")
+        request(path: "scenarios/\(scenario.id)/actions", method: "POST", body: nil) { result in
             switch result {
             case .failure(let error):
-                DiagnosticsLogger.shared.write("ОШИБКА запуска сценария: \\(error.localizedDescription)")
+                DiagnosticsLogger.shared.write("ОШИБКА запуска сценария: \(error.localizedDescription)")
                 completion(.failure(error))
             case .success(let object):
                 let status = object["status"] as? String ?? "не указан"
                 let requestID = object["request_id"] as? String ?? "нет"
-                DiagnosticsLogger.shared.write("Ответ сценария: status=\\(status), request_id=\\(requestID)")
+                DiagnosticsLogger.shared.write("Ответ сценария: status=\(status), request_id=\(requestID)")
                 if status == "ok" {
                     completion(.success(()))
                 } else {
