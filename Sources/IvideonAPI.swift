@@ -245,7 +245,7 @@ private final class IvideonMP4Decoder {
         formatDescription = desc
     }
 
-    func samples(from fragment: Data) throws -> (UInt64, [VideoSample]) {
+    func samples(from fragment: Data) throws -> (UInt64, [VideoSample])? {
         let top = boxes(in: fragment, range: 0..<fragment.count)
         guard let moof = top.first(where: { $0.type == "moof" }),
               let mdat = top.first(where: { $0.type == "mdat" }) else {
@@ -254,10 +254,13 @@ private final class IvideonMP4Decoder {
         let trafs = boxes(in: fragment, range: moof.payload..<moof.end)
         guard let traf = trafs.first(where: { $0.type == "traf" }) else { throw failure("Нет traf") }
         let children = boxes(in: fragment, range: traf.payload..<traf.end)
-        guard let tfdt = children.first(where: { $0.type == "tfdt" }),
+        guard let tfhd = children.first(where: { $0.type == "tfhd" }),
+              let fragmentTrackID = uint32(fragment, tfhd.payload + 4),
+              let tfdt = children.first(where: { $0.type == "tfdt" }),
               let trun = children.first(where: { $0.type == "trun" }) else {
-            throw failure("Нет tfdt/trun")
+            throw failure("Нет tfhd/tfdt/trun")
         }
+        if fragmentTrackID != trackID { return nil } // Ignore audio track fragments.
         let version = byte(fragment, tfdt.payload)
         let decodeTime: UInt64
         if version == 1 {
@@ -549,7 +552,8 @@ final class IvideonFullscreenViewController: UIViewController, WebSocketDelegate
     private func handleFragment(_ data: Data) {
         guard configured else { return }
         do {
-            let (decodeTime, samples) = try decoder.samples(from: data)
+            guard let parsed = try decoder.samples(from: data) else { return }
+            let (decodeTime, samples) = parsed
             var timestamp = decodeTime
             for sample in samples {
                 guard let format = decoder.formatDescription else { continue }
