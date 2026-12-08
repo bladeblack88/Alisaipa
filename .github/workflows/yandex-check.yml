@@ -1,0 +1,81 @@
+name: Проверка Яндекс Smart Home
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "*/15 * * * *"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: yandex-api-check
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Проверить API Яндекса
+        env:
+          YANDEX_OAUTH_TOKEN: ${{ secrets.YANDEX_OAUTH_TOKEN }}
+        run: |
+          set +e
+          if [ -z "${YANDEX_OAUTH_TOKEN:-}" ]; then
+            printf '{"ok":false,"state":"secret_missing","message":"В GitHub не настроен секрет YANDEX_OAUTH_TOKEN","checked_at":"%s"}\n' "$(date -u +%FT%TZ)" > docs/yandex-status.json
+          else
+            HTTP_CODE=$(curl --silent --show-error --connect-timeout 15 --max-time 40 \
+              -H "Authorization: Bearer ${YANDEX_OAUTH_TOKEN}" \
+              -H "Accept: application/json" \
+              -o /tmp/yandex-response.json -w "%{http_code}" \
+              https://api.iot.yandex.net/v1.0/user/info 2>/tmp/yandex-curl-error.txt)
+            CURL_EXIT=$?
+            export HTTP_CODE CURL_EXIT
+            python3 <<'PY'
+          import json, os, datetime
+          code = os.environ.get("HTTP_CODE", "")
+          curl_exit = int(os.environ.get("CURL_EXIT", "0") or 0)
+          now = datetime.datetime.now(datetime.timezone.utc).isoformat()
+          result = {"checked_at": now, "http_status": int(code) if code.isdigit() else None}
+          if curl_exit:
+              result.update(ok=False, state="network_error", message="Не удалось подключиться к API Яндекса (ошибка сети)")
+          else:
+              try:
+                  with open("/tmp/yandex-response.json", encoding="utf-8") as f:
+                      data = json.load(f)
+              except Exception:
+                  data = {}
+              if code == "200":
+                  devices = data.get("devices")
+                  households = data.get("households")
+                  result.update(
+                      ok=True, state="ok",
+                      devices_count=len(devices) if isinstance(devices, list) else None,
+                      households_count=len(households) if isinstance(households, list) else None,
+                      devices_key_present=isinstance(data, dict) and "devices" in data,
+                      response_keys=sorted(data.keys()) if isinstance(data, dict) else [],
+                      request_id=data.get("request_id") if isinstance(data, dict) else None,
+                      message="API ответил успешно"
+                  )
+              else:
+                  msg = data.get("message") or data.get("error") or "Яндекс вернул ошибку"
+                  result.update(ok=False, state="api_error", message=str(msg)[:240],
+                                request_id=data.get("request_id"))
+          with open("docs/yandex-status.json", "w", encoding="utf-8") as f:
+              json.dump(result, f, ensure_ascii=False, indent=2)
+              f.write("\n")
+          PY
+          fi
+
+      - name: Опубликовать результат для главной страницы
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/yandex-status.json
+          if ! git diff --cached --quiet; then
+            git commit -m "Update Yandex API diagnostic status"
+            git push
+          fi
