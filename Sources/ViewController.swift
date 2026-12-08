@@ -18,11 +18,13 @@ final class ViewController: UIViewController {
     private var connectionOK = false
     private var refreshTimer: Timer?
     private let statusLabel = UILabel()
+    private let logButton = UIButton(type: .system)
 
     override func viewDidLoad() {
         super.viewDidLoad()
         UIApplication.shared.isIdleTimerDisabled = true
         buildInterface()
+        DiagnosticsLogger.shared.write("=== ЗАПУСК MY HOME === iOS \(UIDevice.current.systemVersion), модель \(UIDevice.current.model)")
         refreshDevices()
         refreshTimer = Timer.scheduledTimer(withTimeInterval: 10, repeats: true) { [weak self] _ in
             self?.refreshDevices()
@@ -69,6 +71,11 @@ final class ViewController: UIViewController {
         statusLabel.textColor = .lightGray
         statusLabel.font = UIFont.systemFont(ofSize: 13, weight: .semibold)
         header.addArrangedSubview(statusLabel)
+        logButton.setTitle("ЛОГ", for: .normal)
+        logButton.setTitleColor(UIColor(red: 0.48, green: 0.78, blue: 1, alpha: 1), for: .normal)
+        logButton.titleLabel?.font = UIFont.systemFont(ofSize: 13, weight: .bold)
+        logButton.addTarget(self, action: #selector(shareDiagnostics), for: .touchUpInside)
+        header.addArrangedSubview(logButton)
         root.addArrangedSubview(header)
 
         let grid = UIStackView()
@@ -147,6 +154,7 @@ final class ViewController: UIViewController {
                 guard let self = self else { return }
                 switch result {
                 case .success(let home):
+                    DiagnosticsLogger.shared.write("ЭКРАН: подключение успешно, устройств=\(home.devices.count), домов=\(home.households.count)")
                     self.devices = home.devices
                     self.householdNames = home.households
                     self.connectionOK = true
@@ -154,6 +162,7 @@ final class ViewController: UIViewController {
                     self.statusLabel.textColor = UIColor(red: 0.35, green: 0.85, blue: 0.62, alpha: 1)
                     self.updateTiles()
                 case .failure(let error):
+                    DiagnosticsLogger.shared.write("ЭКРАН: ошибка подключения: \(error.localizedDescription)")
                     self.connectionOK = false
                     self.statusLabel.text = "ЯНДЕКС: НЕТ СВЯЗИ"
                     self.statusLabel.textColor = UIColor(red: 1, green: 0.30, blue: 0.30, alpha: 1)
@@ -254,6 +263,17 @@ final class ViewController: UIViewController {
             }
         })
         present(alert, animated: true)
+    }
+
+
+    @objc private func shareDiagnostics() {
+        DiagnosticsLogger.shared.write("Пользователь открыл экспорт лога")
+        let activity = UIActivityViewController(activityItems: [DiagnosticsLogger.shared.url()], applicationActivities: nil)
+        if let popover = activity.popoverPresentationController {
+            popover.sourceView = logButton
+            popover.sourceRect = logButton.bounds
+        }
+        present(activity, animated: true)
     }
 
     private func showMessage(title: String, message: String) {
