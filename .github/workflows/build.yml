@@ -45,11 +45,23 @@ jobs:
             -archivePath build/MYHome.xcarchive \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO archive
 
+      - name: Embed Yandex OAuth token from Actions secret
+        env:
+          YANDEX_OAUTH_TOKEN: ${{ secrets.YANDEX_OAUTH_TOKEN }}
+        run: |
+          set -euo pipefail
+          APP="build/MYHome.xcarchive/Products/Applications/MY HOME.app"
+          if [ -n "${YANDEX_OAUTH_TOKEN:-}" ]; then
+            /usr/libexec/PlistBuddy -c "Add :YandexOAuthToken string $YANDEX_OAUTH_TOKEN" "$APP/Info.plist"
+            echo "OAuth token embedded in app bundle."
+          else
+            echo "YANDEX_OAUTH_TOKEN secret is not configured; app will show an authorization error."
+          fi
+
       - name: Fake-sign for AppSync Unified
         run: |
           set -euo pipefail
           APP="build/MYHome.xcarchive/Products/Applications/MY HOME.app"
-          test -d "$APP"
           EXECUTABLE=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP/Info.plist")
           while IFS= read -r -d '' FILE; do
             if file "$FILE" | grep -q 'Mach-O'; then ldid -S "$FILE"; fi
@@ -81,6 +93,7 @@ jobs:
             Тестовая fakesigned IPA для jailbroken iPad.
             Для установки требуется AppSync Unified.
             Минимальная версия iOS: 12.0.
+            OAuth-токен передаётся через GitHub Actions secret.
           files: build/MYHOME.ipa
           overwrite_files: true
           make_latest: false
