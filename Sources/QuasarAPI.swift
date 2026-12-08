@@ -173,7 +173,7 @@ final class QuasarAPI {
                         }
                     }
                     DiagnosticsLogger.shared.write("QUASAR: домов=\(houses.count), устройств=\(devices.count)")
-                    completion(.success(devices))
+                    self.enrichClimateMetrics(devices, completion: completion)
                 } catch {
                     completion(.failure(error))
                 }
@@ -181,6 +181,74 @@ final class QuasarAPI {
         }
     }
 
+
+
+    // В кратком списке Quasar свойства датчиков могут отсутствовать.
+    // Для климатических/температурных датчиков запрашиваем карточку устройства отдельно.
+    private func enrichClimateMetrics(_ devices: [YandexDevice],
+                                      completion: @escaping (Result<[YandexDevice], Error>) -> Void) {
+        var enriched = devices
+        let candidates = devices.indices.filter { index in
+            let device = devices[index]
+            let text = (device.name + " " + device.type).lowercased()
+            let looksLikeSensor = ["sensor", "climate", "temperature", "thermo", "датчик", "климат", "температ"]
+                .contains(where: { text.contains($0) })
+            let alreadyHasTemperature = device.metrics.contains { $0.lowercased().contains("температура:") }
+            return looksLikeSensor && !alreadyHasTemperature
+        }
+        guard !candidates.isEmpty else {
+            completion(.success(enriched))
+            return
+        }
+
+        let group = DispatchGroup()
+        let lock = NSLock()
+        for index in candidates {
+            let device = devices[index]
+            let pluralType = device.itemType.hasSuffix("s") ? device.itemType : device.itemType + "s"
+            let url = base + "/m/user/\(pluralType)/\(device.id)"
+            group.enter()
+            request("GET", url, headers: [:], body: nil) { result in
+                defer { group.leave() }
+                guard case .success(let data) = result,
+                      let object = (try? JSONSerialization.jsonObject(with: data, options: [])) as? [String: Any] else {
+                    return
+                }
+                let metrics = Self.findMetrics(in: object)
+                guard !metrics.isEmpty else { return }
+                lock.lock()
+                enriched[index] = YandexDevice(id: device.id, name: device.name, type: device.type,
+                    itemType: device.itemType, isOn: device.isOn, supportsOnOff: device.supportsOnOff,
+                    metrics: metrics, isAvailable: device.isAvailable)
+                lock.unlock()
+                if metrics.contains(where: { $0.lowercased().contains("температура:") }) {
+                    DiagnosticsLogger.shared.write("QUASAR: получено показание температуры датчика «\(device.name)».")
+                }
+            }
+        }
+        group.notify(queue: .global(qos: .userInitiated)) {
+            completion(.success(enriched))
+        }
+    }
+
+    private static func findMetrics(in object: [String: Any]) -> [String] {
+        if let properties = object["properties"] as? [[String: Any]] {
+            let metrics = readMetrics(properties)
+            if !metrics.isEmpty { return metrics }
+        }
+        for value in object.values {
+            if let nested = value as? [String: Any] {
+                let metrics = findMetrics(in: nested)
+                if !metrics.isEmpty { return metrics }
+            } else if let array = value as? [[String: Any]] {
+                for item in array {
+                    let metrics = findMetrics(in: item)
+                    if !metrics.isEmpty { return metrics }
+                }
+            }
+        }
+        return []
+    }
 
     private static func readAvailability(_ raw: [String: Any]) -> Bool? {
         for key in ["is_available", "available", "is_online", "online", "is_connected", "connected"] {
