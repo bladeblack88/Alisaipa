@@ -10,6 +10,7 @@ final class QuasarAPI {
     private var authHeaders: [String: String] = [:]
     private var xToken: String?
     private var sessionReady = false
+    private var cachedCSRFToken: String?
 
     private init() {}
 
@@ -190,11 +191,10 @@ final class QuasarAPI {
         var enriched = devices
         let candidates = devices.indices.filter { index in
             let device = devices[index]
-            let text = (device.name + " " + device.type).lowercased()
-            let looksLikeSensor = ["sensor", "climate", "temperature", "thermo", "датчик", "климат", "температ"]
-                .contains(where: { text.contains($0) })
-            let alreadyHasTemperature = device.metrics.contains { $0.lowercased().contains("температура:") }
-            return looksLikeSensor && !alreadyHasTemperature
+            let alreadyHasTemperature = device.metrics.contains {
+                $0.lowercased().contains("температура:") || $0.lowercased().contains("temperature:")
+            }
+            return !alreadyHasTemperature
         }
         guard !candidates.isEmpty else {
             completion(.success(enriched))
