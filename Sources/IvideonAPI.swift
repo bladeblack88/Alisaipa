@@ -251,9 +251,9 @@ private final class IvideonMP4Decoder {
               let mdat = top.first(where: { $0.type == "mdat" }) else {
             throw failure("Фрагмент не содержит moof/mdat")
         }
-        let trafs = boxes(in: fragment, range: (moof.payload + 8)..<moof.end)
+        let trafs = boxes(in: fragment, range: moof.payload..<moof.end)
         guard let traf = trafs.first(where: { $0.type == "traf" }) else { throw failure("Нет traf") }
-        let children = boxes(in: fragment, range: (traf.payload + 8)..<traf.end)
+        let children = boxes(in: fragment, range: traf.payload..<traf.end)
         guard let tfdt = children.first(where: { $0.type == "tfdt" }),
               let trun = children.first(where: { $0.type == "trun" }) else {
             throw failure("Нет tfdt/trun")
