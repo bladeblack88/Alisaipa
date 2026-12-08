@@ -1,57 +1,38 @@
 {
-  "checked_at": "2026-12-08T07:32:12.482683+00:00",
-  "http_status": 200,
+  "checked_at": "2026-12-08T07:52:48.756117+00:00",
   "ok": true,
   "state": "ok",
-  "devices_count": 0,
-  "households_count": 1,
-  "rooms_count": 0,
-  "groups_count": 0,
-  "scenarios_count": 9,
-  "array_details": {
-    "devices": {
-      "count": 0,
-      "item_keys": []
+  "probes": {
+    "user_info": {
+      "http_status": 200,
+      "api_status": "ok",
+      "response_keys": [
+        "devices",
+        "groups",
+        "households",
+        "request_id",
+        "rooms",
+        "scenarios",
+        "status"
+      ],
+      "request_id": "d6db006b-34fd-4803-8a7c-7e52622f13d0",
+      "devices_count": 0,
+      "rooms_count": 0,
+      "groups_count": 0,
+      "households_count": 1,
+      "scenarios_count": 9,
+      "device_capability_count": 0
     },
-    "households": {
-      "count": 1,
-      "item_keys": [
-        "aliases",
-        "id",
-        "name",
-        "type"
-      ]
+    "devices_collection": {
+      "http_status": 404,
+      "api_status": null,
+      "response_keys": []
     },
-    "rooms": {
-      "count": 0,
-      "item_keys": []
-    },
-    "groups": {
-      "count": 0,
-      "item_keys": []
-    },
-    "scenarios": {
-      "count": 9,
-      "item_keys": [
-        "id",
-        "is_active",
-        "name",
-        "notifications",
-        "steps",
-        "triggers"
-      ]
+    "households_collection": {
+      "http_status": 404,
+      "api_status": null,
+      "response_keys": []
     }
   },
-  "devices_key_present": true,
-  "response_keys": [
-    "devices",
-    "groups",
-    "households",
-    "request_id",
-    "rooms",
-    "scenarios",
-    "status"
-  ],
-  "request_id": "80fafb8b-d81b-4028-8770-0ae503c221a4",
-  "message": "API ответил успешно; значения полей и имена устройств не публикуются"
+  "message": "Проверены user/info и два дополнительных GET-адреса; токен, имена и ID устройств не публикуются"
 }
