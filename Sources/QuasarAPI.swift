@@ -1,0 +1,257 @@
+import Foundation
+import Security
+
+// Неофициальный интерфейс Яндекса. Секреты и ответы авторизации не пишутся в лог.
+final class QuasarAPI {
+    static let shared = QuasarAPI()
+    private let base = "https://iot.quasar.yandex.ru"
+    private let session = URLSession.shared
+    private var authJSON: [String: Any] = [:]
+    private var authHeaders: [String: String] = [:]
+    private var xToken: String?
+
+    private init() {}
+
+    func startQR(completion: @escaping (Result<String, Error>) -> Void) {
+        request("GET", "https://passport.yandex.ru/pwl-yandex", headers: [:], body: nil) { result in
+            switch result {
+            case .failure(let error): completion(.failure(error))
+            case .success(let data):
+                guard let html = String(data: data, encoding: .utf8),
+                      let range = html.range(of: #"__CSRF__ = "([^"]+)"#, options: .regularExpression) else {
+                    completion(.failure(self.error("Не удалось получить CSRF для QR-авторизации.")))
+                    return
+                }
+                let match = String(html[range])
+                let csrf = match.replacingOccurrences(of: #"^__CSRF__ = "|"$"#, with: "", options: .regularExpression)
+                self.authHeaders = ["X-CSRF-Token": csrf]
+                self.postJSON("https://passport.yandex.ru/pwl-yandex/api/passport/auth/password/submit",
+                              json: ["retpath": "https://passport.yandex.ru/"], headers: self.authHeaders) { submit in
+                    switch submit {
+                    case .failure(let error): completion(.failure(error))
+                    case .success(let object):
+                        self.authJSON = object
+                        let track = object["track_id"] as? String ?? ""
+                        guard !track.isEmpty else {
+                            completion(.failure(self.error("Яндекс не выдал идентификатор QR-сеанса.")))
+                            return
+                        }
+                        self.postForm("https://passport.yandex.ru/pwl-yandex/api/passport/auth/magic/code",
+                                      fields: ["location_id": "0", "magic_track_id": track, "track_id": ""],
+                                      headers: self.authHeaders) { qr in
+                            switch qr {
+                            case .failure(let error): completion(.failure(error))
+                            case .success(let value):
+                                guard let link = value["link"] as? String, !link.isEmpty else {
+                                    completion(.failure(self.error("Яндекс не вернул ссылку QR-кода.")))
+                                    return
+                                }
+                                completion(.success(link))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Вызывается повторно таймером, пока пользователь сканирует QR.
+    func pollQR(completion: @escaping (Result<[YandexDevice], Error>) -> Void) {
+        postJSON("https://passport.yandex.ru/pwl-yandex/api/passport/auth/magic/code/status",
+                 json: authJSON, headers: authHeaders) { result in
+            switch result {
+            case .failure(let error): completion(.failure(error))
+            case .success(let status):
+                guard status["state"] as? String == "otp_auth_finished",
+                      let trackID = status["trackId"] as? String else {
+                    completion(.failure(self.pendingError()))
+                    return
+                }
+                self.postForm("https://passport.yandex.ru/pwl-yandex/api/passport/sessions/get_session",
+                              fields: ["track_id": trackID], headers: self.authHeaders) { sessionResult in
+                    switch sessionResult {
+                    case .failure(let error): completion(.failure(error))
+                    case .success:
+                        self.exchangeCookiesForToken(completion: completion)
+                    }
+                }
+            }
+        }
+    }
+
+    private func exchangeCookiesForToken(completion: @escaping (Result<[YandexDevice], Error>) -> Void) {
+        let cookies = HTTPCookieStorage.shared.cookies?.filter {
+            ($0.domain.hasSuffix("yandex.ru") || $0.domain.hasSuffix(".yandex.ru"))
+        } ?? []
+        let cookieHeader = cookies.map { "\($0.name)=\($0.value)" }.joined(separator: "; ")
+        guard !cookieHeader.isEmpty else {
+            completion(.failure(error("QR подтверждён, но сессионные cookies не получены.")))
+            return
+        }
+        let url = "https://mobileproxy.passport.yandex.net/1/bundle/oauth/token_by_sessionid"
+        let fields = [
+            "client_id": "c0ebe342af7d48fbbbfcf2d2eedb8f9e",
+            "client_secret": "ad0a908f0aa341a182a37ecd75bc319e"
+        ]
+        postForm(url, fields: fields,
+                 headers: ["Ya-Client-Host": "passport.yandex.ru", "Ya-Client-Cookie": cookieHeader]) { result in
+            switch result {
+            case .failure(let error): completion(.failure(error))
+            case .success(let object):
+                guard let token = object["access_token"] as? String, !token.isEmpty else {
+                    completion(.failure(self.error("Яндекс не выдал токен сессии.")))
+                    return
+                }
+                self.xToken = token
+                self.saveToken(token)
+                self.fetchDevices(completion: completion)
+            }
+        }
+    }
+
+    func fetchDevices(completion: @escaping (Result<[YandexDevice], Error>) -> Void) {
+        guard let token = xToken ?? loadToken() else {
+            completion(.failure(error("Сначала подключите Яндекс через QR-код.")))
+            return
+        }
+        xToken = token
+        // Обновляем cookie-сессию по x-token, если приложение было перезапущено.
+        postForm("https://mobileproxy.passport.yandex.net/1/bundle/auth/x_token/",
+                 fields: ["type": "x-token", "retpath": "https://www.yandex.ru"],
+                 headers: ["Ya-Consumer-Authorization": "OAuth \(token)"]) { _ in
+            self.getQuasarDevices(completion: completion)
+        }
+    }
+
+    private func getQuasarDevices(completion: @escaping (Result<[YandexDevice], Error>) -> Void) {
+        request("GET", base + "/m/v3/user/devices", headers: [:], body: nil) { result in
+            switch result {
+            case .failure(let error): completion(.failure(error))
+            case .success(let data):
+                do {
+                    let object = try JSONSerialization.jsonObject(with: data, options: []) as? [String: Any] ?? [:]
+                    guard object["status"] as? String == "ok" else {
+                        completion(.failure(self.error("Quasar не подтвердил получение списка устройств.")))
+                        return
+                    }
+                    let houses = object["households"] as? [[String: Any]] ?? []
+                    var devices: [YandexDevice] = []
+                    for house in houses {
+                        let rawDevices = house["all"] as? [[String: Any]] ?? []
+                        for raw in rawDevices {
+                            guard let id = raw["id"] as? String,
+                                  let name = raw["name"] as? String else { continue }
+                            let type = raw["type"] as? String ?? raw["item_type"] as? String ?? ""
+                            let capabilities = raw["capabilities"] as? [[String: Any]] ?? []
+                            let onOff = capabilities.first {
+                                ($0["type"] as? String) == "devices.capabilities.on_off"
+                            }
+                            let state = onOff?["state"] as? [String: Any]
+                            let value = state?["value"] as? Bool
+                            devices.append(YandexDevice(id: id, name: name, type: type,
+                                                        isOn: value, supportsOnOff: onOff != nil))
+                        }
+                    }
+                    DiagnosticsLogger.shared.write("QUASAR: домов=\(houses.count), устройств=\(devices.count)")
+                    completion(.success(devices))
+                } catch {
+                    completion(.failure(error))
+                }
+            }
+        }
+    }
+
+    private func postJSON(_ url: String, json: [String: Any], headers: [String: String],
+                          completion: @escaping (Result<[String: Any], Error>) -> Void) {
+        let data = try? JSONSerialization.data(withJSONObject: json, options: [])
+        request("POST", url, headers: headers.merging(["Content-Type": "application/json"]) { $1 }, body: data) {
+            completion(self.decode($0))
+        }
+    }
+
+    private func postForm(_ url: String, fields: [String: String], headers: [String: String],
+                          completion: @escaping (Result<[String: Any], Error>) -> Void) {
+        let body = fields.map {
+            "\(self.escape($0.key))=\(self.escape($0.value))"
+        }.joined(separator: "&").data(using: .utf8)
+        var merged = headers
+        merged["Content-Type"] = "application/x-www-form-urlencoded"
+        request("POST", url, headers: merged, body: body) { completion(self.decode($0)) }
+    }
+
+    private func decode(_ result: Result<Data, Error>) -> Result<[String: Any], Error> {
+        switch result {
+        case .failure(let error): return .failure(error)
+        case .success(let data):
+            do {
+                return .success(try JSONSerialization.jsonObject(with: data, options: []) as? [String: Any] ?? [:])
+            } catch { return .failure(error) }
+        }
+    }
+
+    private func request(_ method: String, _ url: String, headers: [String: String],
+                         body: Data?, completion: @escaping (Result<Data, Error>) -> Void) {
+        guard let requestURL = URL(string: url) else {
+            completion(.failure(error("Некорректный адрес запроса.")))
+            return
+        }
+        var req = URLRequest(url: requestURL)
+        req.httpMethod = method
+        req.httpBody = body
+        for (key, value) in headers { req.setValue(value, forHTTPHeaderField: key) }
+        session.dataTask(with: req) { data, response, networkError in
+            if let networkError = networkError {
+                completion(.failure(networkError))
+                return
+            }
+            guard let http = response as? HTTPURLResponse, let data = data else {
+                completion(.failure(self.error("Пустой ответ сервера Яндекса.")))
+                return
+            }
+            guard (200...299).contains(http.statusCode) else {
+                completion(.failure(self.error("Яндекс вернул HTTP \(http.statusCode).")))
+                return
+            }
+            completion(.success(data))
+        }.resume()
+    }
+
+    private func saveToken(_ token: String) {
+        guard let data = token.data(using: .utf8) else { return }
+        let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
+                                    kSecAttrService as String: "com.bladeblack88.myhome.quasar",
+                                    kSecAttrAccount as String: "x-token"]
+        SecItemDelete(query as CFDictionary)
+        var item = query
+        item[kSecValueData as String] = data
+        item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        SecItemAdd(item as CFDictionary, nil)
+    }
+
+    private func loadToken() -> String? {
+        let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
+                                    kSecAttrService as String: "com.bladeblack88.myhome.quasar",
+                                    kSecAttrAccount as String: "x-token",
+                                    kSecReturnData as String: true,
+                                    kSecMatchLimit as String: kSecMatchLimitOne]
+        var result: CFTypeRef?
+        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
+              let data = result as? Data else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+
+    private func escape(_ value: String) -> String {
+        var allowed = CharacterSet.alphanumerics
+        allowed.insert(charactersIn: "-._~")
+        return value.addingPercentEncoding(withAllowedCharacters: allowed) ?? value
+    }
+
+    private func pendingError() -> Error {
+        NSError(domain: "QuasarAPI", code: 1,
+                userInfo: [NSLocalizedDescriptionKey: "Ожидается подтверждение QR-кода."])
+    }
+
+    private func error(_ message: String) -> Error {
+        NSError(domain: "QuasarAPI", code: 2, userInfo: [NSLocalizedDescriptionKey: message])
+    }
+}
