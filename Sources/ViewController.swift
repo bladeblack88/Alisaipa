@@ -2,33 +2,42 @@ import UIKit
 
 final class ViewController: UIViewController {
     private let sections: [(String, String, String)] = [
-        ("☀", "Свет", "Управление освещением"),
+        ("☀", "Свет", "Освещение"),
         ("▣", "Розетки", "Умные розетки"),
-        ("♨", "Климат", "Температура и климат"),
-        ("▤", "Шторы", "Управление шторами"),
-        ("⌑", "Охрана", "Охранные устройства"),
+        ("♨", "Климат", "Климатические устройства"),
+        ("▤", "Шторы", "Шторы и жалюзи"),
+        ("⌑", "Охрана", "Датчики и охрана"),
         ("▧", "Камеры", "Видеонаблюдение"),
         ("◉", "Вода", "Защита от протечек"),
-        ("✦", "Сценарии", "Автоматизация дома")
+        ("✦", "Сценарии", "Автоматизация")
     ]
+
+    private var buttons: [UIButton] = []
+    private var devices: [YandexDevice] = []
+    private var connectionOK = false
+    private var refreshTimer: Timer?
+    private let statusLabel = UILabel()
 
     override func viewDidLoad() {
         super.viewDidLoad()
         UIApplication.shared.isIdleTimerDisabled = true
         buildInterface()
+        refreshDevices()
+        refreshTimer = Timer.scheduledTimer(withTimeInterval: 10, repeats: true) { [weak self] _ in
+            self?.refreshDevices()
+        }
     }
 
+    deinit { refreshTimer?.invalidate() }
     override var prefersStatusBarHidden: Bool { return true }
 
     private func buildInterface() {
         view.backgroundColor = UIColor(red: 0.035, green: 0.047, blue: 0.09, alpha: 1)
-
         let root = UIStackView()
         root.axis = .vertical
         root.spacing = 16
         root.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(root)
-
         NSLayoutConstraint.activate([
             root.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 18),
             root.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 28),
@@ -40,81 +49,73 @@ final class ViewController: UIViewController {
         header.axis = .horizontal
         header.alignment = .center
         header.distribution = .equalSpacing
-
+        let heading = UIStackView()
+        heading.axis = .vertical
+        heading.spacing = 2
         let title = UILabel()
         title.text = "MY HOME"
         title.textColor = .white
         title.font = UIFont.systemFont(ofSize: 30, weight: .bold)
-
         let subtitle = UILabel()
         subtitle.text = "УПРАВЛЕНИЕ УМНЫМ ДОМОМ"
         subtitle.textColor = UIColor(red: 0.48, green: 0.68, blue: 1, alpha: 1)
         subtitle.font = UIFont.systemFont(ofSize: 11, weight: .bold)
-
-        let heading = UIStackView(arrangedSubviews: [title, subtitle])
-        heading.axis = .vertical
-        heading.spacing = 2
+        heading.addArrangedSubview(title)
+        heading.addArrangedSubview(subtitle)
         header.addArrangedSubview(heading)
 
-        let clock = UILabel()
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "ru_RU")
-        formatter.dateFormat = "HH:mm"
-        clock.text = formatter.string(from: Date())
-        clock.textColor = UIColor(white: 0.8, alpha: 1)
-        clock.font = UIFont.monospacedDigitSystemFont(ofSize: 24, weight: .light)
-        header.addArrangedSubview(clock)
+        statusLabel.text = "ЯНДЕКС: ПРОВЕРКА…"
+        statusLabel.textColor = .lightGray
+        statusLabel.font = UIFont.systemFont(ofSize: 13, weight: .semibold)
+        header.addArrangedSubview(statusLabel)
         root.addArrangedSubview(header)
 
         let grid = UIStackView()
         grid.axis = .vertical
         grid.distribution = .fillEqually
         grid.spacing = 12
-
         for rowIndex in 0..<2 {
             let row = UIStackView()
             row.axis = .horizontal
             row.distribution = .fillEqually
             row.spacing = 12
-
             for columnIndex in 0..<4 {
-                let item = sections[rowIndex * 4 + columnIndex]
-                row.addArrangedSubview(makeButton(symbol: item.0, title: item.1, detail: item.2))
+                let index = rowIndex * 4 + columnIndex
+                let item = sections[index]
+                let button = makeButton(symbol: item.0, title: item.1, detail: item.2, index: index)
+                buttons.append(button)
+                row.addArrangedSubview(button)
             }
             grid.addArrangedSubview(row)
         }
         root.addArrangedSubview(grid)
     }
 
-    private func makeButton(symbol: String, title: String, detail: String) -> UIButton {
+    private func makeButton(symbol: String, title: String, detail: String, index: Int) -> UIButton {
         let button = UIButton(type: .custom)
-        button.backgroundColor = UIColor(red: 0.075, green: 0.105, blue: 0.19, alpha: 1)
+        button.backgroundColor = UIColor(white: 0.20, alpha: 1)
         button.layer.cornerRadius = 18
         button.layer.borderWidth = 1
-        button.layer.borderColor = UIColor(red: 0.16, green: 0.23, blue: 0.39, alpha: 1).cgColor
-        button.tag = sections.firstIndex(where: { $0.1 == title }) ?? 0
+        button.layer.borderColor = UIColor(white: 0.34, alpha: 1).cgColor
+        button.tag = index
         button.addTarget(self, action: #selector(sectionTapped(_:)), for: .touchUpInside)
 
         let icon = UILabel()
         icon.text = symbol
         icon.textAlignment = .center
         icon.font = UIFont.systemFont(ofSize: 34, weight: .light)
-        icon.textColor = UIColor(red: 0.48, green: 0.68, blue: 1, alpha: 1)
-
+        icon.tag = 101
         let name = UILabel()
         name.text = title
         name.textAlignment = .center
         name.font = UIFont.systemFont(ofSize: 19, weight: .semibold)
         name.textColor = .white
-
         let caption = UILabel()
-        caption.text = detail
+        caption.text = "ОЖИДАНИЕ"
         caption.textAlignment = .center
         caption.font = UIFont.systemFont(ofSize: 10, weight: .regular)
-        caption.textColor = UIColor(white: 0.58, alpha: 1)
-        caption.adjustsFontSizeToFitWidth = true
-        caption.minimumScaleFactor = 0.8
-
+        caption.textColor = .lightGray
+        caption.tag = 102
         let stack = UIStackView(arrangedSubviews: [icon, name, caption])
         stack.axis = .vertical
         stack.alignment = .fill
@@ -122,7 +123,6 @@ final class ViewController: UIViewController {
         stack.isUserInteractionEnabled = false
         stack.translatesAutoresizingMaskIntoConstraints = false
         button.addSubview(stack)
-
         NSLayoutConstraint.activate([
             stack.leadingAnchor.constraint(equalTo: button.leadingAnchor, constant: 6),
             stack.trailingAnchor.constraint(equalTo: button.trailingAnchor, constant: -6),
@@ -132,14 +132,123 @@ final class ViewController: UIViewController {
         return button
     }
 
+    private func refreshDevices() {
+        YandexAPI.shared.fetchDevices { [weak self] result in
+            DispatchQueue.main.async {
+                guard let self = self else { return }
+                switch result {
+                case .success(let devices):
+                    self.devices = devices
+                    self.connectionOK = true
+                    self.statusLabel.text = "ЯНДЕКС: НА СВЯЗИ · \(devices.count)"
+                    self.statusLabel.textColor = UIColor(red: 0.35, green: 0.85, blue: 0.62, alpha: 1)
+                    self.updateTiles()
+                case .failure(let error):
+                    self.connectionOK = false
+                    self.statusLabel.text = "ЯНДЕКС: НЕТ СВЯЗИ"
+                    self.statusLabel.textColor = .systemRed
+                    self.updateTiles()
+                    print("Yandex API: \(error.localizedDescription)")
+                }
+            }
+        }
+    }
+
+    private func category(for device: YandexDevice) -> Int? {
+        let text = (device.name + " " + device.type).lowercased()
+        let rules: [[String]] = [
+            ["light", "lamp", "освещ", "свет", "люстр", "ламп"],
+            ["socket", "outlet", "розет"],
+            ["thermostat", "climate", "климат", "кондиц", "обогрев", "термостат"],
+            ["curtain", "blind", "штор", "жалюзи"],
+            ["sensor", "alarm", "security", "охран", "датчик"],
+            ["camera", "камера", "виде"],
+            ["water", "leak", "протеч", "вод"],
+            ["scenario", "сценар"]
+        ]
+        for (index, keywords) in rules.enumerated() {
+            if keywords.contains(where: { text.contains($0) }) { return index }
+        }
+        return nil
+    }
+
+    private func updateTiles() {
+        for (index, button) in buttons.enumerated() {
+            let items = devices.filter { category(for: $0) == index }
+            let caption = button.viewWithTag(102) as? UILabel
+            let icon = button.viewWithTag(101) as? UILabel
+            if !connectionOK {
+                button.backgroundColor = UIColor(white: 0.20, alpha: 1)
+                icon?.textColor = .lightGray
+                caption?.text = "НЕТ СВЯЗИ"
+                caption?.textColor = .systemRed
+            } else if items.isEmpty {
+                button.backgroundColor = UIColor(white: 0.20, alpha: 1)
+                icon?.textColor = .lightGray
+                caption?.text = "НЕТ УСТРОЙСТВ"
+                caption?.textColor = .lightGray
+            } else {
+                let on = items.contains { $0.isOn == true }
+                let unknown = items.contains { $0.isOn == nil }
+                button.backgroundColor = on ? UIColor(red: 0.08, green: 0.25, blue: 0.39, alpha: 1) : UIColor(white: 0.20, alpha: 1)
+                icon?.textColor = on ? UIColor(red: 0.48, green: 0.78, blue: 1, alpha: 1) : .lightGray
+                caption?.text = unknown ? "\(items.count) УСТР. · ЧАСТИЧНО" : "\(items.count) УСТР. · \(on ? "ЕСТЬ АКТИВНЫЕ" : "ВЫКЛЮЧЕНО")"
+                caption?.textColor = unknown ? .systemOrange : (on ? UIColor(red: 0.48, green: 0.78, blue: 1, alpha: 1) : .lightGray)
+            }
+        }
+    }
+
     @objc private func sectionTapped(_ sender: UIButton) {
-        let section = sections[sender.tag]
-        let alert = UIAlertController(
-            title: section.1,
-            message: "Раздел создан. Подключение устройств добавим следующим этапом.",
-            preferredStyle: .alert
-        )
-        alert.addAction(UIAlertAction(title: "Понятно", style: .default, handler: nil))
-        present(alert, animated: true, completion: nil)
+        let index = sender.tag
+        let items = devices.filter { category(for: $0) == index }
+        guard connectionOK else {
+            showMessage(title: "Нет связи", message: "Не удалось получить состояние устройств от Яндекса.")
+            return
+        }
+        guard !items.isEmpty else {
+            showMessage(title: sections[index].1, message: "В этой категории пока не найдены устройства. Проверьте названия устройств в приложении «Дом с Алисой».")
+            return
+        }
+        let sheet = UIAlertController(title: sections[index].1, message: "Выберите устройство", preferredStyle: .actionSheet)
+        for device in items {
+            let state = device.isOn == true ? "Включено" : (device.isOn == false ? "Выключено" : "Состояние неизвестно")
+            let action = UIAlertAction(title: "\(device.name) — \(state)", style: .default) { [weak self] _ in
+                self?.showDeviceActions(device)
+            }
+            action.isEnabled = device.supportsOnOff
+            sheet.addAction(action)
+        }
+        sheet.addAction(UIAlertAction(title: "Закрыть", style: .cancel))
+        if let popover = sheet.popoverPresentationController {
+            popover.sourceView = sender
+            popover.sourceRect = sender.bounds
+        }
+        present(sheet, animated: true)
+    }
+
+    private func showDeviceActions(_ device: YandexDevice) {
+        let target = !(device.isOn ?? false)
+        let title = target ? "Включить" : "Выключить"
+        let alert = UIAlertController(title: device.name, message: "Отправить команду «\(title.lowercased())»?", preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "Отмена", style: .cancel))
+        alert.addAction(UIAlertAction(title: title, style: .default) { [weak self] _ in
+            YandexAPI.shared.setPower(device: device, on: target) { result in
+                DispatchQueue.main.async {
+                    switch result {
+                    case .success:
+                        self?.refreshDevices()
+                    case .failure(let error):
+                        self?.showMessage(title: "Ошибка команды", message: error.localizedDescription)
+                    }
+                }
+            }
+        })
+        present(alert, animated: true)
+    }
+
+    private func showMessage(title: String, message: String) {
+        let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "Понятно", style: .default))
+        present(alert, animated: true)
     }
 }
