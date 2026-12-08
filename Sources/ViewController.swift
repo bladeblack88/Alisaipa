@@ -160,7 +160,7 @@ final class ViewController: UIViewController {
                     self.devices = home.devices
                     self.householdNames = home.households
                     self.scenarios = home.scenarios
-                    DiagnosticsLogger.shared.write("СЦЕНАРИИ: получено \\(home.scenarios.count), активных \\(home.scenarios.filter { $0.isActive }.count)")
+                    DiagnosticsLogger.shared.write("СЦЕНАРИИ: получено \(home.scenarios.count), активных \(home.scenarios.filter { $0.isActive }.count)")
                     self.connectionOK = true
                     self.statusLabel.text = "ЯНДЕКС: OK · ДОМОВ \(home.households.count) · УСТР. \(home.devices.count)"
                     self.statusLabel.textColor = UIColor(red: 0.35, green: 0.85, blue: 0.62, alpha: 1)
@@ -284,7 +284,7 @@ final class ViewController: UIViewController {
                 DispatchQueue.main.async {
                     switch result {
                     case .success:
-                        self?.showMessage(title: "Сценарий отправлен", message: "Яндекс подтвердил запуск сценария «\\(scenario.name)».")
+                        self?.showMessage(title: "Сценарий отправлен", message: "Яндекс подтвердил запуск сценария «\(scenario.name)».")
                     case .failure(let error):
                         self?.showMessage(title: "Не удалось запустить", message: error.localizedDescription)
                     }
