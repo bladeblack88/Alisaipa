@@ -117,8 +117,11 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         deviceScrollView.layer.cornerRadius = 14
         deviceScrollView.alwaysBounceHorizontal = true
         deviceScrollView.alwaysBounceVertical = false
+        deviceScrollView.isScrollEnabled = true
         deviceListStack.axis = .vertical
-        deviceListStack.spacing = 10
+        deviceListStack.alignment = .center
+        deviceListStack.distribution = .equalCentering
+        deviceListStack.spacing = 12
         deviceListStack.translatesAutoresizingMaskIntoConstraints = false
         deviceScrollView.addSubview(deviceListStack)
         NSLayoutConstraint.activate([
@@ -129,7 +132,7 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
             deviceListStack.heightAnchor.constraint(equalTo: deviceScrollView.frameLayoutGuide.heightAnchor, constant: -24)
         ])
         root.addArrangedSubview(deviceScrollView)
-        deviceScrollView.heightAnchor.constraint(greaterThanOrEqualToConstant: 260).isActive = true
+        deviceScrollView.heightAnchor.constraint(greaterThanOrEqualToConstant: 300).isActive = true
 
         diagnosticsView.translatesAutoresizingMaskIntoConstraints = false
         diagnosticsView.backgroundColor = UIColor(white: 0.10, alpha: 1)
@@ -334,8 +337,9 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
     }
 
     private var availableDeviceIndices: [Int] {
-        // Скрываем только устройства, для которых сервер явно сообщил offline.
-        return orderedDeviceIndices.filter { devices[$0].isAvailable != false }
+        // В списке редактирования и на главном экране показываем все устройства,
+        // включая временно недоступные: их можно скрыть вручную, но не терять из списка.
+        return orderedDeviceIndices
     }
 
     private var visibleDeviceIndices: [Int] {
@@ -363,7 +367,7 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         }
 
         // Две горизонтальные ленты: прокрутка идёт влево/вправо, плитки квадратные.
-        let tileSize: CGFloat = 108
+        let tileSize: CGFloat = 124
         for rowIndex in 0..<2 {
             let row = UIStackView()
             row.axis = .horizontal
@@ -518,7 +522,7 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
             return
         }
         isEditingDevices.toggle()
-        deviceScrollView.isScrollEnabled = !isEditingDevices
+        deviceScrollView.isScrollEnabled = true
         editButton.setTitle(isEditingDevices ? "✓" : "✎", for: .normal)
         editButton.layer.borderColor = (isEditingDevices
             ? UIColor(red: 1, green: 0.35, blue: 0.48, alpha: 1)
@@ -527,8 +531,13 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
     }
 
     func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
-        if gestureRecognizer is UIPanGestureRecognizer { return isEditingDevices }
-        return true
+        guard isEditingDevices, let pan = gestureRecognizer as? UIPanGestureRecognizer else {
+            return !(gestureRecognizer is UIPanGestureRecognizer)
+        }
+        // Горизонтальные свайпы оставляем прокрутке ленты; вертикальное движение
+        // начинает перетаскивание плитки между двумя рядами.
+        let velocity = pan.velocity(in: deviceScrollView)
+        return abs(velocity.y) > abs(velocity.x) * 0.8
     }
 
     @objc private func toggleDeviceVisibility(_ sender: UIButton) {
@@ -562,19 +571,19 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
             tile.layer.zPosition = 30
             tile.transform = CGAffineTransform(scaleX: 1.04, y: 1.04)
         case .changed:
-            let translation = gesture.translation(in: deviceScrollView)
+            let translation = gesture.translation(in: tile.superview)
             tile.center = CGPoint(x: tile.center.x + translation.x, y: tile.center.y + translation.y)
-            gesture.setTranslation(.zero, in: deviceScrollView)
+            gesture.setTranslation(.zero, in: tile.superview)
         case .ended, .cancelled, .failed:
             tile.transform = .identity
             tile.layer.zPosition = 0
-            let point = tile.superview?.convert(tile.center, to: deviceScrollView) ?? .zero
+            let point = tile.superview?.convert(tile.center, to: deviceListStack) ?? .zero
             var nearestID: String?
             var nearestDistance = CGFloat.greatestFiniteMagnitude
             for row in deviceListStack.arrangedSubviews {
                 for candidate in row.subviews.compactMap({ $0 as? UIButton }) {
                     guard let candidateID = candidate.accessibilityIdentifier, candidateID != id else { continue }
-                    let center = candidate.superview?.convert(candidate.center, to: deviceScrollView) ?? .zero
+                    let center = candidate.superview?.convert(candidate.center, to: deviceListStack) ?? .zero
                     let distance = hypot(center.x - point.x, center.y - point.y)
                     if distance < nearestDistance { nearestDistance = distance; nearestID = candidateID }
                 }
