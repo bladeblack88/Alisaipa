@@ -288,6 +288,11 @@ final class QuasarAPI {
         }.resume()
     }
 
+    private func sessionFileURL() -> URL? {
+        return FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first?
+            .appendingPathComponent("myhome-quasar-session.dat")
+    }
+
     private func saveToken(_ token: String) {
         guard let data = token.data(using: .utf8) else { return }
         let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
@@ -299,19 +304,31 @@ final class QuasarAPI {
         item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
         let status = SecItemAdd(item as CFDictionary, nil)
 
-        // На некоторых jailbreak/fake-sign сборках Keychain недоступен из-за entitlements.
-        // Сохраняем резервную копию в настройках приложения, чтобы вход переживал закрытие.
+        // Резервные хранилища нужны для jailbreak-сборок, где Keychain может быть недоступен.
         UserDefaults.standard.set(token, forKey: "myhome.quasar.x-token")
         UserDefaults.standard.synchronize()
-
+        var fileSaved = false
+        if let url = sessionFileURL() {
+            do {
+                try data.write(to: url, options: .atomic)
+                try? FileManager.default.setAttributes(
+                    [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication],
+                    ofItemAtPath: url.path
+                )
+                fileSaved = true
+            } catch {
+                DiagnosticsLogger.shared.write("СЕССИЯ: резервная запись в файл не удалась.")
+            }
+        }
         let keychainToken = readKeychainToken()
-        let saved = keychainToken == token || UserDefaults.standard.string(forKey: "myhome.quasar.x-token") == token
-        DiagnosticsLogger.shared.write("СЕССИЯ: запись токена, Keychain status=\\(status), проверка сохранения=\\(saved ? "OK" : "ОШИБКА")")
+        let defaultsSaved = UserDefaults.standard.string(forKey: "myhome.quasar.x-token") == token
+        let saved = keychainToken == token || defaultsSaved || fileSaved
+        DiagnosticsLogger.shared.write("СЕССИЯ: сохранение Keychain=\(status), UserDefaults=\(defaultsSaved), файл=\(fileSaved), итог=\(saved)")
     }
 
     func hasSavedSession() -> Bool {
         let found = loadToken() != nil
-        DiagnosticsLogger.shared.write("СЕССИЯ: сохранённый токен=\\(found ? "ЕСТЬ" : "НЕТ")")
+        DiagnosticsLogger.shared.write("СЕССИЯ: сохранённый токен=\(found ? "ЕСТЬ" : "НЕТ")")
         return found
     }
 
@@ -329,7 +346,8 @@ final class QuasarAPI {
 
     private func loadToken() -> String? {
         if let token = readKeychainToken(), !token.isEmpty { return token }
-        // Резервный вариант для сборок, где Keychain заблокирован подписью jailbreak.
+        if let url = sessionFileURL(), let data = try? Data(contentsOf: url),
+           let token = String(data: data, encoding: .utf8), !token.isEmpty { return token }
         let token = UserDefaults.standard.string(forKey: "myhome.quasar.x-token")
         return (token?.isEmpty == false) ? token : nil
     }
