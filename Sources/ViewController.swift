@@ -29,6 +29,12 @@ final class ViewController: UIViewController {
         UIApplication.shared.isIdleTimerDisabled = true
         buildInterface()
         DiagnosticsLogger.shared.write("=== ЗАПУСК MY HOME === iOS \(UIDevice.current.systemVersion), модель \(UIDevice.current.model)")
+        // Если QR-вход уже сохранён в Keychain, автоматически восстанавливаем Quasar-сессию.
+        if QuasarAPI.shared.hasSavedSession() {
+            quasarConnected = true
+            statusLabel.text = "ВОССТАНОВЛЕНИЕ ВХОДА…"
+            statusLabel.textColor = UIColor(red: 0.48, green: 0.78, blue: 1, alpha: 1)
+        }
         refreshDevices()
         refreshTimer = Timer.scheduledTimer(withTimeInterval: 10, repeats: true) { [weak self] _ in
             self?.refreshDevices()
