@@ -41,29 +41,36 @@ button.secondary{background:#263451}
 const statusBox = document.getElementById('status');
 async function loadStatus(){
   statusBox.textContent = 'Загружаю результат проверки…';
-  try {
-    const response = await fetch('./yandex-status.json?t=' + Date.now(), {cache:'no-store'});
-    if (!response.ok) throw new Error('Файл результата пока недоступен (HTTP ' + response.status + ')');
-    const data = await response.json();
-    if (data.state === 'not_run') {
-      statusBox.textContent = 'Проверка ещё не запускалась. Нажмите «Запустить проверку в GitHub», затем вернитесь сюда.';
+  const urls = [
+    './yandex-status.json?t=' + Date.now(),
+    'https://raw.githubusercontent.com/bladeblack88/Alisaipa/main/docs/yandex-status.json?t=' + Date.now()
+  ];
+  let lastError = 'файл не найден';
+  for (const url of urls) {
+    try {
+      const response = await fetch(url, {cache:'no-store'});
+      if (!response.ok) { lastError = 'HTTP ' + response.status; continue; }
+      const data = await response.json();
+      if (data.state === 'not_run') {
+        statusBox.textContent = 'Проверка ещё не запускалась. Нажмите «Запустить проверку в GitHub», затем вернитесь сюда.';
+        return;
+      }
+      const lines = [
+        data.ok ? 'РЕЗУЛЬТАТ: API ДОСТУПЕН' : 'РЕЗУЛЬТАТ: ЕСТЬ ОШИБКА',
+        'Время: ' + (data.checked_at || 'неизвестно'),
+        'HTTP: ' + (data.http_status ?? 'нет ответа')
+      ];
+      if (data.households_count !== undefined) lines.push('Домов: ' + data.households_count);
+      if (data.devices_count !== undefined) lines.push('Устройств: ' + data.devices_count);
+      if (data.devices_key_present !== undefined) lines.push('Поле devices в ответе: ' + (data.devices_key_present ? 'есть' : 'нет'));
+      if (data.response_keys) lines.push('Поля ответа: ' + data.response_keys.join(', '));
+      if (data.request_id) lines.push('request_id: ' + data.request_id);
+      if (data.message) lines.push('Сообщение: ' + data.message);
+      statusBox.textContent = lines.join('\n');
       return;
-    }
-    const lines = [
-      data.ok ? 'РЕЗУЛЬТАТ: API ДОСТУПЕН' : 'РЕЗУЛЬТАТ: ЕСТЬ ОШИБКА',
-      'Время: ' + (data.checked_at || 'неизвестно'),
-      'HTTP: ' + (data.http_status ?? 'нет ответа')
-    ];
-    if (data.households_count !== undefined) lines.push('Домов: ' + data.households_count);
-    if (data.devices_count !== undefined) lines.push('Устройств: ' + data.devices_count);
-    if (data.devices_key_present !== undefined) lines.push('Поле devices в ответе: ' + (data.devices_key_present ? 'есть' : 'нет'));
-    if (data.response_keys) lines.push('Поля ответа: ' + data.response_keys.join(', '));
-    if (data.request_id) lines.push('request_id: ' + data.request_id);
-    if (data.message) lines.push('Сообщение: ' + data.message);
-    statusBox.textContent = lines.join('\n');
-  } catch (error) {
-    statusBox.textContent = 'Не удалось прочитать результат: ' + error.message;
+    } catch (error) { lastError = error.message; }
   }
+  statusBox.textContent = 'Не удалось прочитать результат: ' + lastError + '. Попробуйте обновить страницу чуть позже.';
 }
 document.getElementById('refresh').addEventListener('click', loadStatus);
 loadStatus();
