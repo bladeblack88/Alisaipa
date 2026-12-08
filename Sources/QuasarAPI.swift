@@ -8,7 +8,8 @@ final class QuasarAPI {
     private let session = URLSession.shared
     private var authJSON: [String: Any] = [:]
     private var authHeaders: [String: String] = [:]
-    private var xToken: String?\n    private var sessionReady = false
+    private var xToken: String?
+    private var sessionReady = false
 
     private init() {}
 
