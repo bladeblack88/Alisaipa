@@ -13,6 +13,8 @@ final class ViewController: UIViewController {
     ]
 
     private var buttons: [UIButton] = []
+    private let deviceScrollView = UIScrollView()
+    private let deviceListStack = UIStackView()
     private var devices: [YandexDevice] = []
     private var householdNames: [String] = []
     private var scenarios: [YandexScenario] = []
@@ -82,27 +84,36 @@ final class ViewController: UIViewController {
         header.addArrangedSubview(qrButton)
         root.addArrangedSubview(header)
 
-        let grid = UIStackView()
-        grid.axis = .vertical
-        grid.distribution = .fillEqually
-        grid.spacing = 18
-        for rowIndex in 0..<2 {
-            let row = UIStackView()
-            row.axis = .horizontal
-            row.distribution = .fillEqually
-            row.spacing = 12
-            for columnIndex in 0..<4 {
-                let index = rowIndex * 4 + columnIndex
-                let item = sections[index]
-                let button = makeButton(symbol: item.0, title: item.1, detail: item.2, index: index)
-                buttons.append(button)
-                row.addArrangedSubview(button)
-            }
-            grid.addArrangedSubview(row)
-        }
-        // Add the grid as an arranged subview so UIStackView lays it out reliably on iOS 12.
-        grid.translatesAutoresizingMaskIntoConstraints = false
-        root.addArrangedSubview(grid)
+        let sectionHeader = UILabel()
+        sectionHeader.text = "УСТРОЙСТВА ДОМА"
+        sectionHeader.textColor = UIColor(red: 0.48, green: 0.68, blue: 1, alpha: 1)
+        sectionHeader.font = UIFont.systemFont(ofSize: 13, weight: .bold)
+        root.addArrangedSubview(sectionHeader)
+
+        deviceScrollView.translatesAutoresizingMaskIntoConstraints = false
+        deviceScrollView.backgroundColor = UIColor(white: 0.08, alpha: 1)
+        deviceScrollView.layer.cornerRadius = 14
+        deviceScrollView.alwaysBounceVertical = true
+        deviceListStack.axis = .vertical
+        deviceListStack.spacing = 10
+        deviceListStack.translatesAutoresizingMaskIntoConstraints = false
+        deviceScrollView.addSubview(deviceListStack)
+        NSLayoutConstraint.activate([
+            deviceListStack.leadingAnchor.constraint(equalTo: deviceScrollView.contentLayoutGuide.leadingAnchor, constant: 12),
+            deviceListStack.trailingAnchor.constraint(equalTo: deviceScrollView.contentLayoutGuide.trailingAnchor, constant: -12),
+            deviceListStack.topAnchor.constraint(equalTo: deviceScrollView.contentLayoutGuide.topAnchor, constant: 12),
+            deviceListStack.bottomAnchor.constraint(equalTo: deviceScrollView.contentLayoutGuide.bottomAnchor, constant: -12),
+            deviceListStack.widthAnchor.constraint(equalTo: deviceScrollView.frameLayoutGuide.widthAnchor, constant: -24)
+        ])
+        root.addArrangedSubview(deviceScrollView)
+        deviceScrollView.heightAnchor.constraint(greaterThanOrEqualToConstant: 260).isActive = true
+
+        let scenariosButton = UIButton(type: .system)
+        scenariosButton.setTitle("СЦЕНАРИИ", for: .normal)
+        scenariosButton.setTitleColor(UIColor(red: 0.48, green: 0.78, blue: 1, alpha: 1), for: .normal)
+        scenariosButton.titleLabel?.font = UIFont.systemFont(ofSize: 13, weight: .bold)
+        scenariosButton.addTarget(self, action: #selector(scenariosTapped(_:)), for: .touchUpInside)
+        root.addArrangedSubview(scenariosButton)
 
         diagnosticsView.translatesAutoresizingMaskIntoConstraints = false
         diagnosticsView.backgroundColor = UIColor(white: 0.10, alpha: 1)
@@ -168,11 +179,9 @@ final class ViewController: UIViewController {
             self.connectionOK = true
             self.statusLabel.text = "QUASAR: OK · УСТР. \(devices.count)"
             self.statusLabel.textColor = UIColor(red: 0.35, green: 0.85, blue: 0.62, alpha: 1)
+            self.renderDeviceButtons()
             self.updateTiles()
             self.updateDiagnosticsOnScreen()
-            let names = devices.map { $0.name }.joined(separator: "\n")
-            self.showMessage(title: "Найдено устройств: \(devices.count)",
-                             message: names.isEmpty ? "Яндекс не вернул устройства в этом доме." : names)
         }
         present(controller, animated: true)
     }
@@ -188,6 +197,7 @@ final class ViewController: UIViewController {
                         self.connectionOK = true
                         self.statusLabel.text = "QUASAR: OK · УСТР. \(devices.count)"
                         self.statusLabel.textColor = UIColor(red: 0.35, green: 0.85, blue: 0.62, alpha: 1)
+                        self.renderDeviceButtons()
                         self.updateTiles()
                         DiagnosticsLogger.shared.write("ЭКРАН QUASAR: устройств=\(devices.count)")
                         self.updateDiagnosticsOnScreen()
@@ -214,6 +224,7 @@ final class ViewController: UIViewController {
                     self.connectionOK = true
                     self.statusLabel.text = "ЯНДЕКС: OK · ДОМОВ \(home.households.count) · УСТР. \(home.devices.count)"
                     self.statusLabel.textColor = UIColor(red: 0.35, green: 0.85, blue: 0.62, alpha: 1)
+                    self.renderDeviceButtons()
                     self.updateTiles()
                     self.updateDiagnosticsOnScreen()
                 case .failure(let error):
@@ -271,6 +282,106 @@ final class ViewController: UIViewController {
                 caption?.textColor = unknown ? UIColor(red: 1, green: 0.65, blue: 0.20, alpha: 1) : (on ? UIColor(red: 0.48, green: 0.78, blue: 1, alpha: 1) : .lightGray)
             }
         }
+    }
+
+
+    @objc private func scenariosTapped(_ sender: UIButton) {
+        guard connectionOK else {
+            showMessage(title: "Нет связи", message: "Подключитесь к Яндексу через QR.")
+            return
+        }
+        showScenarios(from: sender)
+    }
+
+    private func renderDeviceButtons() {
+        for item in deviceListStack.arrangedSubviews {
+            deviceListStack.removeArrangedSubview(item)
+            item.removeFromSuperview()
+        }
+        guard !devices.isEmpty else {
+            let empty = UILabel()
+            empty.text = quasarConnected ? "Устройства не найдены" : "Подключите Яндекс кнопкой QR ЯНДЕКС"
+            empty.textColor = .lightGray
+            empty.textAlignment = .center
+            empty.heightAnchor.constraint(equalToConstant: 70).isActive = true
+            deviceListStack.addArrangedSubview(empty)
+            return
+        }
+        var index = 0
+        while index < devices.count {
+            let row = UIStackView()
+            row.axis = .horizontal
+            row.spacing = 10
+            row.distribution = .fillEqually
+            let first = makeDeviceButton(devices[index], index: index)
+            row.addArrangedSubview(first)
+            if index + 1 < devices.count {
+                row.addArrangedSubview(makeDeviceButton(devices[index + 1], index: index + 1))
+            } else {
+                row.addArrangedSubview(UIView())
+            }
+            first.heightAnchor.constraint(equalToConstant: 76).isActive = true
+            deviceListStack.addArrangedSubview(row)
+            index += 2
+        }
+    }
+
+    private func makeDeviceButton(_ device: YandexDevice, index: Int) -> UIButton {
+        let button = UIButton(type: .custom)
+        button.tag = index
+        button.layer.cornerRadius = 12
+        button.layer.borderWidth = 1
+        button.layer.borderColor = UIColor(white: 0.34, alpha: 1).cgColor
+        button.contentHorizontalAlignment = .left
+        button.contentEdgeInsets = UIEdgeInsets(top: 8, left: 14, bottom: 8, right: 8)
+        button.titleLabel?.numberOfLines = 2
+        button.titleLabel?.font = UIFont.systemFont(ofSize: 15, weight: .semibold)
+        button.setTitleColor(.white, for: .normal)
+        let state = device.isOn == true ? "ВКЛЮЧЕНО" : (device.isOn == false ? "ВЫКЛЮЧЕНО" : (device.supportsOnOff ? "СОСТОЯНИЕ НЕИЗВЕСТНО" : "НЕТ ПЕРЕКЛЮЧАТЕЛЯ"))
+        button.setTitle("\(device.name)\n\(state)", for: .normal)
+        button.backgroundColor = device.isOn == true
+            ? UIColor(red: 0.08, green: 0.25, blue: 0.39, alpha: 1)
+            : UIColor(white: 0.20, alpha: 1)
+        button.addTarget(self, action: #selector(deviceButtonTapped(_:)), for: .touchUpInside)
+        button.isEnabled = device.supportsOnOff
+        button.alpha = device.supportsOnOff ? 1.0 : 0.72
+        return button
+    }
+
+    @objc private func deviceButtonTapped(_ sender: UIButton) {
+        guard devices.indices.contains(sender.tag) else { return }
+        let device = devices[sender.tag]
+        guard device.supportsOnOff else {
+            showMessage(title: device.name, message: "У этого устройства пока нет простого переключателя ВКЛ/ВЫКЛ.")
+            return
+        }
+        let target = device.isOn != true
+        let actionTitle = target ? "Включить" : "Выключить"
+        let alert = UIAlertController(title: device.name,
+                                      message: "Текущее состояние: \(device.isOn == true ? "включено" : "выключено").\n\(actionTitle) устройство?",
+                                      preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "Отмена", style: .cancel))
+        alert.addAction(UIAlertAction(title: actionTitle, style: .default) { [weak self] _ in
+            guard let self = self else { return }
+            QuasarAPI.shared.setPower(device: device, on: target) { result in
+                DispatchQueue.main.async {
+                    switch result {
+                    case .success:
+                        self.statusLabel.text = "КОМАНДА ОТПРАВЛЕНА"
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                            self.refreshDevices()
+                        }
+                    case .failure(let error):
+                        self.showMessage(title: "Ошибка команды", message: error.localizedDescription)
+                    }
+                }
+            }
+        })
+        if let popover = alert.popoverPresentationController {
+            popover.sourceView = sender
+            popover.sourceRect = sender.bounds
+        }
+        present(alert, animated: true)
     }
 
     @objc private func sectionTapped(_ sender: UIButton) {
