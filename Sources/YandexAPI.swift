@@ -41,6 +41,13 @@ final class DiagnosticsLogger {
 
     func url() -> URL { return logURL }
 
+    func contents(completion: @escaping (String) -> Void) {
+        queue.async {
+            let text = (try? String(contentsOf: self.logURL, encoding: .utf8)) ?? ""
+            completion(text)
+        }
+    }
+
     func clear() {
         queue.sync { try? FileManager.default.removeItem(at: logURL) }
         write("=== ЛОГ ОЧИЩЕН ===")
