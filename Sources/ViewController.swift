@@ -191,8 +191,6 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
             climateValues.topAnchor.constraint(equalTo: climateCard.topAnchor, constant: 4),
             climateValues.bottomAnchor.constraint(equalTo: climateCard.bottomAnchor, constant: -4)
         ])
-        root.addArrangedSubview(climateCard)
-
         let weatherCard = UIView()
         weatherCard.backgroundColor = UIColor(red: 0.035, green: 0.12, blue: 0.20, alpha: 1)
         weatherCard.layer.cornerRadius = 12
@@ -214,7 +212,12 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
             weatherLabel.topAnchor.constraint(equalTo: weatherCard.topAnchor, constant: 4),
             weatherLabel.bottomAnchor.constraint(equalTo: weatherCard.bottomAnchor, constant: -4)
         ])
-        root.addArrangedSubview(weatherCard)
+        let climateWeatherStack = UIStackView(arrangedSubviews: [weatherCard, climateCard])
+        climateWeatherStack.axis = .vertical
+        climateWeatherStack.alignment = .leading
+        climateWeatherStack.distribution = .fill
+        climateWeatherStack.spacing = 4
+        root.addArrangedSubview(climateWeatherStack)
 
         diagnosticsView.translatesAutoresizingMaskIntoConstraints = false
         diagnosticsView.backgroundColor = UIColor(white: 0.10, alpha: 1)
