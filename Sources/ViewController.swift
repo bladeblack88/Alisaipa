@@ -181,7 +181,7 @@ final class ViewController: UIViewController {
                 button.backgroundColor = UIColor(white: 0.20, alpha: 1)
                 icon?.textColor = .lightGray
                 caption?.text = "НЕТ СВЯЗИ"
-                caption?.textColor = .systemRed
+                caption?.textColor = UIColor(red: 1, green: 0.30, blue: 0.30, alpha: 1)
             } else if items.isEmpty {
                 button.backgroundColor = UIColor(white: 0.20, alpha: 1)
                 icon?.textColor = .lightGray
