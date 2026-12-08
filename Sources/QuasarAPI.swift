@@ -192,11 +192,16 @@ final class QuasarAPI {
                                       completion: @escaping (Result<[YandexDevice], Error>) -> Void) {
         var enriched = devices
         let candidates = devices.indices.filter { index in
-            let device = devices[index]
-            let alreadyHasTemperature = device.metrics.contains {
-                $0.lowercased().contains("температура:") || $0.lowercased().contains("temperature:")
+            let metrics = devices[index].metrics.map { $0.lowercased() }
+            let hasTemperature = metrics.contains {
+                $0.contains("температура:") || $0.contains("temperature:")
             }
-            return !alreadyHasTemperature
+            let hasHumidity = metrics.contains {
+                $0.contains("влажность:") || $0.contains("humidity:")
+            }
+            // Запрашиваем подробности, если отсутствует хотя бы одно из двух
+            // климатических показаний: краткий ответ нередко содержит только температуру.
+            return !(hasTemperature && hasHumidity)
         }
         guard !candidates.isEmpty else {
             completion(.success(enriched))
@@ -286,9 +291,10 @@ final class QuasarAPI {
                 ?? property["instance"] as? String
                 ?? parameters?["instance"] as? String
                 ?? stateParameters?["instance"] as? String
+                ?? (property["type"] as? String)?.components(separatedBy: ".").last
                 ?? ""
             guard let title = titles[instance] else { return nil }
-            let rawValue = state?["value"] ?? property["value"]
+            let rawValue = state?["value"] ?? property["value"] ?? stateParameters?["value"]
             guard let value = rawValue, !(value is NSNull) else { return nil }
             let suffix = instance == "temperature" ? "°" : (instance == "humidity" ? "%" : (instance == "pressure" ? " мм" : (instance == "battery_level" ? "%" : "")))
             return "\(title): \(value)\(suffix)"
