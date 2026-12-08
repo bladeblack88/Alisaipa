@@ -170,7 +170,7 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         cameraButton.layer.shadowOpacity = 0.35
         cameraButton.layer.shadowRadius = 9
         cameraButton.layer.shadowOffset = .zero
-        cameraButton.setTitle("◉  IVIDEON\\nОТКРЫТЬ КАМЕРУ", for: .normal)
+        cameraButton.setTitle("◉  IVIDEON\nОТКРЫТЬ КАМЕРУ", for: .normal)
         cameraButton.titleLabel?.numberOfLines = 2
         cameraButton.titleLabel?.textAlignment = .center
         cameraButton.titleLabel?.font = UIFont.systemFont(ofSize: 15, weight: .bold)
