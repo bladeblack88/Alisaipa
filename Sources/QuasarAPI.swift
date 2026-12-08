@@ -279,6 +279,7 @@ final class QuasarAPI {
     }
 
     private func fetchCSRF(completion: @escaping (Result<String, Error>) -> Void) {
+        if let cached = cachedCSRFToken { completion(.success(cached)); return }
         request("GET", "https://yandex.ru/iot", headers: [:], body: nil) { result in
             switch result {
             case .failure(let error): completion(.failure(error))
@@ -291,6 +292,7 @@ final class QuasarAPI {
                 let match = String(html[range])
                 let token = match.replacingOccurrences(of: #"\"csrfToken2\":\""#, with: "", options: .regularExpression)
                     .replacingOccurrences(of: #"\"$"#, with: "", options: .regularExpression)
+                self.cachedCSRFToken = token
                 completion(.success(token))
             }
         }
