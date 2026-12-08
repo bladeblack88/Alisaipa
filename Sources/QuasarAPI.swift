@@ -301,10 +301,25 @@ final class QuasarAPI {
         var item = query
         item[kSecValueData as String] = data
         item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-        SecItemAdd(item as CFDictionary, nil)
+        let status = SecItemAdd(item as CFDictionary, nil)
+
+        // На некоторых jailbreak/fake-sign сборках Keychain недоступен из-за entitlements.
+        // Сохраняем резервную копию в настройках приложения, чтобы вход переживал закрытие.
+        UserDefaults.standard.set(token, forKey: "myhome.quasar.x-token")
+        UserDefaults.standard.synchronize()
+
+        let keychainToken = readKeychainToken()
+        let saved = keychainToken == token || UserDefaults.standard.string(forKey: "myhome.quasar.x-token") == token
+        DiagnosticsLogger.shared.write("СЕССИЯ: запись токена, Keychain status=\\(status), проверка сохранения=\\(saved ? "OK" : "ОШИБКА")")
     }
 
-    private func loadToken() -> String? {
+    func hasSavedSession() -> Bool {
+        let found = loadToken() != nil
+        DiagnosticsLogger.shared.write("СЕССИЯ: сохранённый токен=\\(found ? "ЕСТЬ" : "НЕТ")")
+        return found
+    }
+
+    private func readKeychainToken() -> String? {
         let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
                                     kSecAttrService as String: "com.bladeblack88.myhome.quasar",
                                     kSecAttrAccount as String: "x-token",
@@ -314,6 +329,13 @@ final class QuasarAPI {
         guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
               let data = result as? Data else { return nil }
         return String(data: data, encoding: .utf8)
+    }
+
+    private func loadToken() -> String? {
+        if let token = readKeychainToken(), !token.isEmpty { return token }
+        // Резервный вариант для сборок, где Keychain заблокирован подписью jailbreak.
+        let token = UserDefaults.standard.string(forKey: "myhome.quasar.x-token")
+        return (token?.isEmpty == false) ? token : nil
     }
 
     private func escape(_ value: String) -> String {
