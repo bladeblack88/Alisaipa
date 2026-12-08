@@ -14,6 +14,7 @@ final class ViewController: UIViewController {
 
     private var buttons: [UIButton] = []
     private var devices: [YandexDevice] = []
+    private var householdNames: [String] = []
     private var connectionOK = false
     private var refreshTimer: Timer?
     private let statusLabel = UILabel()
@@ -145,10 +146,11 @@ final class ViewController: UIViewController {
             DispatchQueue.main.async {
                 guard let self = self else { return }
                 switch result {
-                case .success(let devices):
-                    self.devices = devices
+                case .success(let home):
+                    self.devices = home.devices
+                    self.householdNames = home.households
                     self.connectionOK = true
-                    self.statusLabel.text = "ЯНДЕКС: НА СВЯЗИ · \(devices.count)"
+                    self.statusLabel.text = "ЯНДЕКС: OK · ДОМОВ \(home.households.count) · УСТР. \(home.devices.count)"
                     self.statusLabel.textColor = UIColor(red: 0.35, green: 0.85, blue: 0.62, alpha: 1)
                     self.updateTiles()
                 case .failure(let error):
