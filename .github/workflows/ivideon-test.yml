@@ -1,0 +1,93 @@
+name: Build Ivideon Test for iPad
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "Sources/IvideonTest/**"
+      - "Sources/IvideonAPI.swift"
+      - "project.yml"
+      - ".github/workflows/ivideon-test.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ivideon-test-ios-build
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install tools
+        run: brew install xcodegen ldid
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build unsigned archive
+        run: |
+          set -o pipefail
+          xcodebuild -project MYHome.xcodeproj -scheme IvideonTest -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' \
+            -archivePath build/IvideonTest.xcarchive \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO archive
+
+      - name: Embed Ivideon API key from Actions secret
+        env:
+          IVIDEON_API_KEY: ${{ secrets.IVIDEON_API_KEY }}
+        run: |
+          set -euo pipefail
+          APP="build/IvideonTest.xcarchive/Products/Applications/Ivideon Test.app"
+          if [ -n "${IVIDEON_API_KEY:-}" ]; then
+            /usr/libexec/PlistBuddy -c "Add :IvideonAPIKey string $IVIDEON_API_KEY" "$APP/Info.plist"
+            echo "Ivideon API key embedded."
+          else
+            echo "IVIDEON_API_KEY secret is missing; the app will display a diagnostic error."
+          fi
+
+      - name: Fake-sign for AppSync Unified
+        run: |
+          set -euo pipefail
+          APP="build/IvideonTest.xcarchive/Products/Applications/Ivideon Test.app"
+          EXECUTABLE=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP/Info.plist")
+          while IFS= read -r -d '' FILE; do
+            if file "$FILE" | grep -q 'Mach-O'; then ldid -S "$FILE"; fi
+          done < <(find "$APP" -type f -print0)
+          ldid -e "$APP/$EXECUTABLE" >/dev/null
+
+      - name: Package IPA
+        run: |
+          set -euo pipefail
+          mkdir -p build/Payload
+          cp -R "build/IvideonTest.xcarchive/Products/Applications/Ivideon Test.app" build/Payload/
+          cd build
+          zip -qry IvideonTest.ipa Payload
+          ls -lh IvideonTest.ipa
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: IVIDEON-TEST-IPA
+          path: build/IvideonTest.ipa
+          retention-days: 30
+
+      - name: Publish test IPA
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ivideon-test-latest
+          name: Ivideon Test для iPad
+          body: |
+            Отдельная тестовая fakesigned IPA для jailbroken iPad.
+            Для установки требуется AppSync Unified.
+            Минимальная версия iOS: 12.0.
+            API key передаётся через GitHub Actions secret IVIDEON_API_KEY.
+          files: build/IvideonTest.ipa
+          overwrite_files: true
+          make_latest: false
