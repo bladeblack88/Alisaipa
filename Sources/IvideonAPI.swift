@@ -349,24 +349,20 @@ private final class IvideonMP4Decoder {
     }
 
     private func findBox(type: String, in data: Data) -> MP4Box? {
-        let all = boxes(in: data, range: 0..<data.count)
-        if let found = all.first(where: { $0.type == type }) { return found }
-        for box in all where ["moov","trak","mdia","minf","stbl","edts","dinf","mvex"].contains(box.type) {
-            let start = box.payload + (box.type == "stsd" ? 8 : 0)
-            if start < box.end, let found = findBox(type: type, in: data.subdata(in: start..<box.end)) {
-                return MP4Box(type: found.type, start: box.start + (found.start - start), size: found.size, header: found.header)
-            }
-        }
-        // avcC and mdhd are also located by fourcc scan because stsd/sample-entry boxes have fixed headers.
-        if type == "avcC" || type == "mdhd" || type == "tkhd" {
-            let needle = Array(type.utf8)
-            if data.count >= 8 {
-                for i in 4..<(data.count - 4) where Array(data[i..<(i+4)]) == needle {
-                    let start = i - 4
-                    guard let size = uint32(data, start), size >= 8, start + Int(size) <= data.count else { continue }
-                    return MP4Box(type: type, start: start, size: Int(size), header: 8)
-                }
-            }
+        // Search the original init segment so returned offsets always refer to
+        // the original Data. Recursive subdata searches shifted mdhd offsets.
+        let needle = Array(type.utf8)
+        guard data.count >= 8 else { return nil }
+        for index in 4..<(data.count - 4) {
+            guard data[index] == needle[0],
+                  data[index + 1] == needle[1],
+                  data[index + 2] == needle[2],
+                  data[index + 3] == needle[3] else { continue }
+            let start = index - 4
+            guard let size = uint32(data, start),
+                  size >= 8,
+                  UInt64(start) + UInt64(size) <= UInt64(data.count) else { continue }
+            return MP4Box(type: type, start: start, size: Int(size), header: 8)
         }
         return nil
     }
