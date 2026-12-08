@@ -409,7 +409,7 @@ private final class IvideonMP4Decoder {
 final class IvideonFullscreenViewController: UIViewController, WebSocketDelegate {
     private let videoLayer = AVSampleBufferDisplayLayer()
     private let status = UILabel()
-    private var socket: WebSocket?
+    private var socket: Starscream.WebSocket?
     private let decoder = IvideonMP4Decoder()
     private var reconnecting = false
     private var stopped = false
@@ -480,7 +480,7 @@ final class IvideonFullscreenViewController: UIViewController, WebSocketDelegate
                 case .success(let url):
                     var request = URLRequest(url: url)
                     request.timeoutInterval = 30
-                    let ws = WebSocket(request: request)
+                    let ws = Starscream.WebSocket(request: request)
                     ws.delegate = self
                     self.socket = ws
                     self.status.text = "Подключение к камере…"
