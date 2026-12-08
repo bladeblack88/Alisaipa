@@ -512,10 +512,23 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         return button
     }
 
-    private func editDevices() {
-        guard !devices.isEmpty else { return }
+    @objc private func editButtonTapped() {
+        guard !devices.isEmpty else {
+            showMessage(title: "Редактирование", message: "Сначала дождитесь загрузки устройств через QR-подключение.")
+            return
+        }
         isEditingDevices.toggle()
+        deviceScrollView.isScrollEnabled = !isEditingDevices
+        editButton.setTitle(isEditingDevices ? "✓" : "✎", for: .normal)
+        editButton.layer.borderColor = (isEditingDevices
+            ? UIColor(red: 1, green: 0.35, blue: 0.48, alpha: 1)
+            : UIColor(red: 0.18, green: 1, blue: 0.82, alpha: 0.9)).cgColor
         renderDeviceButtons()
+    }
+
+    func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        if gestureRecognizer is UIPanGestureRecognizer { return isEditingDevices }
+        return true
     }
 
     @objc private func toggleDeviceVisibility(_ sender: UIButton) {
@@ -539,12 +552,6 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
 
     private func stopJiggle(_ view: UIView) {
         view.layer.removeAnimation(forKey: "myhome.jiggle")
-    }
-
-    @objc private func deviceLongPressed(_ gesture: UILongPressGestureRecognizer) {
-        guard gesture.state == .began, gesture.view is UIButton, !devices.isEmpty else { return }
-        // Семисекундное удержание переключает режим редактирования.
-        editDevices()
     }
 
     @objc private func deviceDragged(_ gesture: UIPanGestureRecognizer) {
