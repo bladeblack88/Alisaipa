@@ -108,9 +108,10 @@ final class QuasarQRViewController: UIViewController {
                     self.timer?.invalidate()
                     self.statusLabel.text = "Подключено. Найдено устройств: \(devices.count)"
                     self.statusLabel.textColor = UIColor(red: 0.35, green: 0.85, blue: 0.62, alpha: 1)
-                    self.onDevicesLoaded?(devices)
                     DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
-                        self.dismiss(animated: true)
+                        self.dismiss(animated: true) {
+                            self.onDevicesLoaded?(devices)
+                        }
                     }
                 case .failure(let error):
                     if error.localizedDescription != "Ожидается подтверждение QR-кода." {
