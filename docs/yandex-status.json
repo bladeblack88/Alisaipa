@@ -1,10 +1,47 @@
 {
-  "checked_at": "2026-12-08T07:18:24.594616+00:00",
+  "checked_at": "2026-12-08T07:31:31.562161+00:00",
   "http_status": 200,
   "ok": true,
   "state": "ok",
   "devices_count": 0,
   "households_count": 1,
+  "rooms_count": 0,
+  "groups_count": 0,
+  "scenarios_count": 9,
+  "array_details": {
+    "devices": {
+      "count": 0,
+      "item_keys": []
+    },
+    "households": {
+      "count": 1,
+      "item_keys": [
+        "aliases",
+        "id",
+        "name",
+        "type"
+      ]
+    },
+    "rooms": {
+      "count": 0,
+      "item_keys": []
+    },
+    "groups": {
+      "count": 0,
+      "item_keys": []
+    },
+    "scenarios": {
+      "count": 9,
+      "item_keys": [
+        "id",
+        "is_active",
+        "name",
+        "notifications",
+        "steps",
+        "triggers"
+      ]
+    }
+  },
   "devices_key_present": true,
   "response_keys": [
     "devices",
@@ -15,6 +52,6 @@
     "scenarios",
     "status"
   ],
-  "request_id": "9797b21a-9341-4835-a2a9-68826febee2a",
-  "message": "API ответил успешно"
+  "request_id": "05b7d2a4-f0aa-40c3-b47d-41738cfcf9f1",
+  "message": "API ответил успешно; значения полей и имена устройств не публикуются"
 }
