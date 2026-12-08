@@ -34,7 +34,11 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
     private let climateTemperatureLabel = UILabel()
     private let climateHumidityLabel = UILabel()
     private let weatherLabel = UILabel()
+    private let weatherTemperatureLabel = UILabel()
+    private let weatherFeelsLikeLabel = UILabel()
+    private let weatherHumidityLabel = UILabel()
     private var weatherRefreshTimer: Timer?
+    private var pendingDeviceActions = Set<String>()
     private var draggingDeviceID: String?
     private var dragStartLocation: CGPoint = .zero
     private var dragStartCenter: CGPoint = .zero
@@ -196,21 +200,63 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         weatherCard.layer.cornerRadius = 12
         weatherCard.layer.borderWidth = 1
         weatherCard.layer.borderColor = UIColor(red: 0.30, green: 0.66, blue: 1, alpha: 0.65).cgColor
-        weatherLabel.text = "ПОГОДА · ДОНЕЦК · ЗАГРУЗКА…"
+        weatherLabel.text = "ДОНЕЦК · ЗАГРУЗКА ПОГОДЫ…"
         weatherLabel.textColor = UIColor(red: 0.65, green: 0.84, blue: 1, alpha: 1)
-        weatherLabel.font = UIFont.systemFont(ofSize: 14, weight: .semibold)
+        weatherLabel.font = UIFont.systemFont(ofSize: 11, weight: .semibold)
         weatherLabel.textAlignment = .center
         weatherLabel.adjustsFontSizeToFitWidth = true
-        weatherLabel.minimumScaleFactor = 0.75
-        weatherLabel.translatesAutoresizingMaskIntoConstraints = false
-        weatherCard.addSubview(weatherLabel)
+        weatherLabel.minimumScaleFactor = 0.8
+
+        let temperatureCaption = UILabel()
+        temperatureCaption.text = "ТЕМПЕРАТУРА"
+        let feelsCaption = UILabel()
+        feelsCaption.text = "ОЩУЩАЕТСЯ КАК"
+        for label in [temperatureCaption, feelsCaption] {
+            label.textColor = UIColor(red: 0.60, green: 0.76, blue: 0.88, alpha: 1)
+            label.font = UIFont.systemFont(ofSize: 9, weight: .bold)
+            label.textAlignment = .center
+        }
+        for label in [weatherTemperatureLabel, weatherFeelsLikeLabel] {
+            label.text = "—°"
+            label.textColor = .white
+            label.font = UIFont.systemFont(ofSize: 36, weight: .bold)
+            label.adjustsFontSizeToFitWidth = true
+            label.minimumScaleFactor = 0.7
+            label.textAlignment = .center
+        }
+        weatherHumidityLabel.text = "ВЛАЖНОСТЬ —%"
+        weatherHumidityLabel.textColor = UIColor(red: 0.65, green: 0.84, blue: 1, alpha: 1)
+        weatherHumidityLabel.font = UIFont.systemFont(ofSize: 10, weight: .semibold)
+        weatherHumidityLabel.textAlignment = .center
+
+        let temperatureColumn = UIStackView(arrangedSubviews: [temperatureCaption, weatherTemperatureLabel])
+        temperatureColumn.axis = .vertical
+        temperatureColumn.alignment = .fill
+        temperatureColumn.spacing = 0
+        let feelsColumn = UIStackView(arrangedSubviews: [feelsCaption, weatherFeelsLikeLabel])
+        feelsColumn.axis = .vertical
+        feelsColumn.alignment = .fill
+        feelsColumn.spacing = 0
+        let valuesRow = UIStackView(arrangedSubviews: [temperatureColumn, feelsColumn])
+        valuesRow.axis = .horizontal
+        valuesRow.alignment = .center
+        valuesRow.distribution = .fillEqually
+        valuesRow.spacing = 4
+
+        let weatherStack = UIStackView(arrangedSubviews: [weatherLabel, valuesRow, weatherHumidityLabel])
+        weatherStack.axis = .vertical
+        weatherStack.alignment = .fill
+        weatherStack.distribution = .fill
+        weatherStack.spacing = 2
+        weatherStack.translatesAutoresizingMaskIntoConstraints = false
+        weatherCard.addSubview(weatherStack)
         NSLayoutConstraint.activate([
-            weatherCard.heightAnchor.constraint(equalToConstant: 42),
+            weatherCard.heightAnchor.constraint(equalToConstant: 104),
             weatherCard.widthAnchor.constraint(equalToConstant: 250),
-            weatherLabel.leadingAnchor.constraint(equalTo: weatherCard.leadingAnchor, constant: 8),
-            weatherLabel.trailingAnchor.constraint(equalTo: weatherCard.trailingAnchor, constant: -8),
-            weatherLabel.topAnchor.constraint(equalTo: weatherCard.topAnchor, constant: 4),
-            weatherLabel.bottomAnchor.constraint(equalTo: weatherCard.bottomAnchor, constant: -4)
+            weatherStack.leadingAnchor.constraint(equalTo: weatherCard.leadingAnchor, constant: 7),
+            weatherStack.trailingAnchor.constraint(equalTo: weatherCard.trailingAnchor, constant: -7),
+            weatherStack.topAnchor.constraint(equalTo: weatherCard.topAnchor, constant: 5),
+            weatherStack.bottomAnchor.constraint(equalTo: weatherCard.bottomAnchor, constant: -5)
         ])
         let climateWeatherStack = UIStackView(arrangedSubviews: [weatherCard, climateCard])
         climateWeatherStack.axis = .vertical
@@ -409,10 +455,16 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
                 guard let self = self else { return }
                 switch result {
                 case .success(let weather):
-                    self.weatherLabel.text = "ДОНЕЦК · \(weather.condition) · \(weather.temperature > 0 ? "+" : "")\(weather.temperature)° · \(weather.humidity)%"
+                    self.weatherLabel.text = "ДОНЕЦК · \(weather.condition.uppercased())"
+                    self.weatherTemperatureLabel.text = "\(weather.temperature > 0 ? "+" : "")\(weather.temperature)°"
+                    self.weatherFeelsLikeLabel.text = "\(weather.feelsLike > 0 ? "+" : "")\(weather.feelsLike)°"
+                    self.weatherHumidityLabel.text = "ВЛАЖНОСТЬ \(weather.humidity)%"
                     self.weatherLabel.textColor = UIColor(red: 0.65, green: 0.84, blue: 1, alpha: 1)
                 case .failure(let error):
                     self.weatherLabel.text = "ДОНЕЦК · ПОГОДА НЕДОСТУПНА"
+                    self.weatherTemperatureLabel.text = "—°"
+                    self.weatherFeelsLikeLabel.text = "—°"
+                    self.weatherHumidityLabel.text = "ПРОВЕРЬТЕ ПОДКЛЮЧЕНИЕ"
                     self.weatherLabel.textColor = UIColor(red: 1, green: 0.55, blue: 0.48, alpha: 1)
                     DiagnosticsLogger.shared.write("ОШИБКА ПОГОДЫ: \(error.localizedDescription)")
                     self.updateDiagnosticsOnScreen()
@@ -776,22 +828,36 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
     @objc private func deviceButtonTapped(_ sender: UIButton) {
         guard devices.indices.contains(sender.tag) else { return }
         let device = devices[sender.tag]
-        guard device.supportsOnOff, !isEditingDevices else { return }
+        guard device.supportsOnOff, !isEditingDevices,
+              !pendingDeviceActions.contains(device.id) else { return }
 
-        // Переключаем сразу, без диалога подтверждения.
+        // Мгновенно показываем ожидаемое состояние, не дожидаясь сети.
         let target = device.isOn != true
-        sender.isEnabled = false
-        QuasarAPI.shared.setPower(device: device, on: target) { [weak self, weak sender] result in
+        pendingDeviceActions.insert(device.id)
+        devices[sender.tag] = YandexDevice(id: device.id, name: device.name, type: device.type,
+            itemType: device.itemType, isOn: target, supportsOnOff: device.supportsOnOff,
+            metrics: device.metrics, isAvailable: device.isAvailable)
+        statusLabel.text = target ? "ОТПРАВЛЯЕТСЯ: ВКЛЮЧЕНИЕ…" : "ОТПРАВЛЯЕТСЯ: ВЫКЛЮЧЕНИЕ…"
+        renderDeviceButtons()
+        updateTiles()
+
+        QuasarAPI.shared.setPower(device: device, on: target) { [weak self] result in
             DispatchQueue.main.async {
                 guard let self = self else { return }
-                sender?.isEnabled = true
+                self.pendingDeviceActions.remove(device.id)
                 switch result {
                 case .success:
-                    self.statusLabel.text = target ? "КОМАНДА: ВКЛЮЧЕНИЕ" : "КОМАНДА: ВЫКЛЮЧЕНИЕ"
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
-                        self.refreshDevices()
-                    }
+                    self.statusLabel.text = target ? "КОМАНДА ПРИНЯТА: ВКЛ" : "КОМАНДА ПРИНЯТА: ВЫКЛ"
+                    // Следующее плановое обновление сверит состояние с устройством.
                 case .failure(let error):
+                    if let index = self.devices.firstIndex(where: { $0.id == device.id }) {
+                        let current = self.devices[index]
+                        self.devices[index] = YandexDevice(id: current.id, name: current.name, type: current.type,
+                            itemType: current.itemType, isOn: device.isOn, supportsOnOff: current.supportsOnOff,
+                            metrics: current.metrics, isAvailable: current.isAvailable)
+                    }
+                    self.renderDeviceButtons()
+                    self.updateTiles()
                     self.showMessage(title: "Ошибка команды", message: error.localizedDescription)
                 }
             }
