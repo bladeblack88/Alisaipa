@@ -73,7 +73,7 @@ final class ViewController: UIViewController {
         let grid = UIStackView()
         grid.axis = .vertical
         grid.distribution = .fillEqually
-        grid.spacing = 12
+        grid.spacing = 18
         for rowIndex in 0..<2 {
             let row = UIStackView()
             row.axis = .horizontal
@@ -88,7 +88,15 @@ final class ViewController: UIViewController {
             }
             grid.addArrangedSubview(row)
         }
-        root.addArrangedSubview(grid)
+        // Keep the header at the top and center the tile grid in the remaining screen.
+        root.addSubview(grid)
+        NSLayoutConstraint.activate([
+            grid.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            grid.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            NSLayoutConstraint(item: grid, attribute: .top, relatedBy: .equal,
+                               toItem: root, attribute: .top, multiplier: 0.30, constant: 0),
+            grid.heightAnchor.constraint(equalTo: root.heightAnchor, multiplier: 0.56)
+        ])
     }
 
     private func makeButton(symbol: String, title: String, detail: String, index: Int) -> UIButton {
