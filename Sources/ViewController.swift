@@ -969,6 +969,11 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         button.layer.shadowColor = accent.cgColor
         button.layer.shadowOpacity = isOn ? 0.48 : 0.04
         button.layer.shadowRadius = isOn ? 13 : 2
+        if let glow = button.layer.sublayers?.compactMap({ $0 as? CAShapeLayer }).first {
+            glow.strokeColor = accent.withAlphaComponent(isOn ? 0.42 : 0.04).cgColor
+            glow.shadowColor = accent.cgColor
+            glow.shadowOpacity = isOn ? 0.85 : 0.03
+        }
         (button.viewWithTag(201) as? UILabel)?.textColor = accent
         let state = button.viewWithTag(202) as? UILabel
         state?.text = device.metrics.isEmpty
