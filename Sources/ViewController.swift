@@ -16,7 +16,8 @@ final class ViewController: UIViewController {
     private var devices: [YandexDevice] = []
     private var householdNames: [String] = []
     private var scenarios: [YandexScenario] = []
-    private var connectionOK = false\n    private var quasarConnected = false
+    private var connectionOK = false
+    private var quasarConnected = false
     private var refreshTimer: Timer?
     private let statusLabel = UILabel()
     private let diagnosticsView = UITextView()
