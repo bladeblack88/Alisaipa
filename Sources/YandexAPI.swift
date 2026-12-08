@@ -14,6 +14,39 @@ struct YandexDevice {
     let supportsOnOff: Bool
 }
 
+final class DiagnosticsLogger {
+    static let shared = DiagnosticsLogger()
+    private let queue = DispatchQueue(label: "myhome.diagnostics")
+    private let formatter: ISO8601DateFormatter = ISO8601DateFormatter()
+
+    private var logURL: URL {
+        let directory = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        return directory.appendingPathComponent("MYHOME-diagnostics.log")
+    }
+
+    func write(_ message: String) {
+        queue.async {
+            let line = "[\(self.formatter.string(from: Date()))] \(message)\n"
+            guard let data = line.data(using: .utf8) else { return }
+            if FileManager.default.fileExists(atPath: self.logURL.path),
+               let handle = try? FileHandle(forWritingTo: self.logURL) {
+                handle.seekToEndOfFile()
+                handle.write(data)
+                handle.closeFile()
+            } else {
+                try? data.write(to: self.logURL, options: .atomic)
+            }
+        }
+    }
+
+    func url() -> URL { return logURL }
+
+    func clear() {
+        queue.sync { try? FileManager.default.removeItem(at: logURL) }
+        write("=== ЛОГ ОЧИЩЕН ===")
+    }
+}
+
 final class YandexAPI {
     static let shared = YandexAPI()
     private let base = URL(string: "https://api.iot.yandex.net/v1.0")!
@@ -26,9 +59,12 @@ final class YandexAPI {
     }
 
     func fetchDevices(completion: @escaping (Result<YandexHomeInfo, Error>) -> Void) {
+        DiagnosticsLogger.shared.write("Запрос списка: GET /user/info")
         request(path: "user/info", method: "GET", body: nil) { result in
             switch result {
-            case .failure(let error): completion(.failure(error))
+            case .failure(let error):
+                DiagnosticsLogger.shared.write("ОШИБКА получения списка: \(error.localizedDescription)")
+                completion(.failure(error))
             case .success(let object):
                 let rawDevices = object["devices"] as? [[String: Any]] ?? []
                 let devices = rawDevices.compactMap { raw -> YandexDevice? in
@@ -48,12 +84,21 @@ final class YandexAPI {
                 }
                 let households = (object["households"] as? [[String: Any]] ?? []).compactMap { $0["name"] as? String }
                 let requestID = object["request_id"] as? String ?? "нет"
+                let keys = object.keys.sorted().joined(separator: ",")
+                DiagnosticsLogger.shared.write("ОТВЕТ user/info: ключи=[\(keys)], домов=\(households.count), устройств в JSON=\(rawDevices.count), распознано=\(devices.count), request_id=\(requestID)")
+                if rawDevices.count != devices.count {
+                    DiagnosticsLogger.shared.write("ПРЕДУПРЕЖДЕНИЕ: часть записей устройств не распознана (нет id или name)")
+                }
+                if !object.keys.contains("devices") {
+                    DiagnosticsLogger.shared.write("ПРЕДУПРЕЖДЕНИЕ: в ответе отсутствует ключ devices")
+                }
                 completion(.success(YandexHomeInfo(devices: devices, households: households, requestID: requestID)))
             }
         }
     }
 
     func setPower(device: YandexDevice, on: Bool, completion: @escaping (Result<Void, Error>) -> Void) {
+        DiagnosticsLogger.shared.write("Команда устройства: имя=\(device.name), тип=\(device.type), действие=\(on ? "ВКЛ" : "ВЫКЛ")")
         let body: [String: Any] = [
             "devices": [[
                 "id": device.id,
@@ -65,9 +110,13 @@ final class YandexAPI {
         ]
         request(path: "devices/actions", method: "POST", body: body) { result in
             switch result {
-            case .failure(let error): completion(.failure(error))
+            case .failure(let error):
+                DiagnosticsLogger.shared.write("ОШИБКА команды: \(error.localizedDescription)")
+                completion(.failure(error))
             case .success(let object):
-                if (object["status"] as? String) == "ok" {
+                let status = object["status"] as? String ?? "не указан"
+                DiagnosticsLogger.shared.write("Ответ команды: status=\(status), ключи=[\(object.keys.sorted().joined(separator: ","))]")
+                if status == "ok" {
                     completion(.success(()))
                 } else {
                     completion(.failure(NSError(domain: "YandexAPI", code: 2,
@@ -80,6 +129,7 @@ final class YandexAPI {
     private func request(path: String, method: String, body: [String: Any]?,
                          completion: @escaping (Result<[String: Any], Error>) -> Void) {
         guard let token = token else {
+            DiagnosticsLogger.shared.write("ОШИБКА: OAuth-токен отсутствует в сборке")
             completion(.failure(NSError(domain: "YandexAPI", code: 401,
                 userInfo: [NSLocalizedDescriptionKey: "OAuth-токен не добавлен в сборку."])))
             return
@@ -92,22 +142,33 @@ final class YandexAPI {
             request.httpBody = try? JSONSerialization.data(withJSONObject: body, options: [])
         }
         URLSession.shared.dataTask(with: request) { data, response, error in
-            if let error = error { completion(.failure(error)); return }
+            if let error = error {
+                DiagnosticsLogger.shared.write("СЕТЕВАЯ ОШИБКА \(method) /\(path): \(error.localizedDescription)")
+                completion(.failure(error))
+                return
+            }
             guard let http = response as? HTTPURLResponse, let data = data else {
+                DiagnosticsLogger.shared.write("ОШИБКА: пустой или некорректный HTTP-ответ для /\(path)")
                 completion(.failure(NSError(domain: "YandexAPI", code: 0,
                     userInfo: [NSLocalizedDescriptionKey: "Нет ответа от Яндекса."])))
                 return
             }
+            DiagnosticsLogger.shared.write("HTTP \(http.statusCode) для \(method) /\(path), байт=\(data.count)")
             guard (200...299).contains(http.statusCode) else {
                 let message = String(data: data, encoding: .utf8) ?? "HTTP \(http.statusCode)"
+                let safeMessage = message.replacingOccurrences(of: token, with: "[СКРЫТО]")
+                DiagnosticsLogger.shared.write("ТЕЛО ОШИБКИ HTTP: \(safeMessage)")
                 completion(.failure(NSError(domain: "YandexAPI", code: http.statusCode,
-                    userInfo: [NSLocalizedDescriptionKey: message])))
+                    userInfo: [NSLocalizedDescriptionKey: safeMessage])))
                 return
             }
             do {
                 let object = try JSONSerialization.jsonObject(with: data, options: []) as? [String: Any] ?? [:]
                 completion(.success(object))
-            } catch { completion(.failure(error)) }
+            } catch {
+                DiagnosticsLogger.shared.write("ОШИБКА JSON для /\(path): \(error.localizedDescription)")
+                completion(.failure(error))
+            }
         }.resume()
     }
 }
