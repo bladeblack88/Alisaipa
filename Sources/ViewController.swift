@@ -91,15 +91,9 @@ final class ViewController: UIViewController {
             }
             grid.addArrangedSubview(row)
         }
-        // Keep the header at the top and center the tile grid in the remaining screen.
-        root.addSubview(grid)
-        NSLayoutConstraint.activate([
-            grid.leadingAnchor.constraint(equalTo: root.leadingAnchor),
-            grid.trailingAnchor.constraint(equalTo: root.trailingAnchor),
-            NSLayoutConstraint(item: grid, attribute: .top, relatedBy: .equal,
-                               toItem: root, attribute: .top, multiplier: 0.24, constant: 0),
-            grid.heightAnchor.constraint(equalTo: root.heightAnchor, multiplier: 0.50)
-        ])
+        // Add the grid as an arranged subview so UIStackView lays it out reliably on iOS 12.
+        grid.translatesAutoresizingMaskIntoConstraints = false
+        root.addArrangedSubview(grid)
 
         diagnosticsView.translatesAutoresizingMaskIntoConstraints = false
         diagnosticsView.backgroundColor = UIColor(white: 0.10, alpha: 1)
@@ -109,14 +103,8 @@ final class ViewController: UIViewController {
         diagnosticsView.isSelectable = true
         diagnosticsView.layer.cornerRadius = 10
         diagnosticsView.text = "ДИАГНОСТИКА: запуск…"
-        root.addSubview(diagnosticsView)
-        NSLayoutConstraint.activate([
-            diagnosticsView.leadingAnchor.constraint(equalTo: root.leadingAnchor),
-            diagnosticsView.trailingAnchor.constraint(equalTo: root.trailingAnchor),
-            diagnosticsView.bottomAnchor.constraint(equalTo: root.bottomAnchor),
-            diagnosticsView.heightAnchor.constraint(equalToConstant: 112),
-            grid.bottomAnchor.constraint(lessThanOrEqualTo: diagnosticsView.topAnchor, constant: -12)
-        ])
+        root.addArrangedSubview(diagnosticsView)
+        diagnosticsView.heightAnchor.constraint(equalToConstant: 140).isActive = true
         updateDiagnosticsOnScreen()
     }
 
