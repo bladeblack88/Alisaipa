@@ -497,7 +497,7 @@ final class IvideonFullscreenViewController: UIViewController, WebSocketDelegate
         }
     }
 
-    func didReceive(event: WebSocketEvent, client: WebSocket) {
+    func didReceive(event: WebSocketEvent, client: WebSocketClient) {
         switch event {
         case .connected:
             DispatchQueue.main.async { self.status.text = "Поток подключён · ожидание кадров…" }
