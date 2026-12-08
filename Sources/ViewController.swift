@@ -30,7 +30,6 @@ final class ViewController: UIViewController {
     private var isEditingDevices = false
     private var longPressBeganInEditMode = false
     private var qrButton: UIButton!
-    private var editButton: UIButton!
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -90,14 +89,9 @@ final class ViewController: UIViewController {
         sectionHeader.text = "УСТРОЙСТВА"
         sectionHeader.textColor = UIColor(red: 0.48, green: 0.78, blue: 1, alpha: 1)
         sectionHeader.font = UIFont.systemFont(ofSize: 14, weight: .bold)
-        editButton = UIButton(type: .system)
-        editButton.setTitle("✎ РЕДАКТИРОВАТЬ", for: .normal)
-        editButton.setTitleColor(UIColor(red: 0.55, green: 0.75, blue: 1, alpha: 1), for: .normal)
-        editButton.titleLabel?.font = UIFont.systemFont(ofSize: 12, weight: .bold)
-        editButton.addTarget(self, action: #selector(editDevices), for: .touchUpInside)
-        let sectionBar = UIStackView(arrangedSubviews: [sectionHeader, UIView(), editButton])
+        let sectionBar = UIStackView(arrangedSubviews: [sectionHeader])
         sectionBar.axis = .horizontal
-        sectionBar.alignment = .center
+        sectionBar.alignment = .leading
         root.addArrangedSubview(sectionBar)
 
         deviceScrollView.translatesAutoresizingMaskIntoConstraints = false
@@ -320,8 +314,13 @@ final class ViewController: UIViewController {
         UserDefaults.standard.set(deviceOrderIDs, forKey: deviceOrderKey)
     }
 
+    private var availableDeviceIndices: [Int] {
+        // Скрываем только устройства, для которых сервер явно сообщил offline.
+        return orderedDeviceIndices.filter { devices[$0].isAvailable != false }
+    }
+
     private var visibleDeviceIndices: [Int] {
-        return orderedDeviceIndices.filter { isEditingDevices || !hiddenDeviceIDs.contains(devices[$0].id) }
+        return availableDeviceIndices.filter { isEditingDevices || !hiddenDeviceIDs.contains(devices[$0].id) }
     }
 
     private func renderDeviceButtons() {
@@ -335,8 +334,8 @@ final class ViewController: UIViewController {
             empty.text = devices.isEmpty
                 ? "Устройства не получены от Яндекса. Проверьте QR-подключение."
                 : (isEditingDevices
-                    ? "Список пуст. Нажмите «Показать все», чтобы вернуть устройства."
-                    : "Все устройства скрыты. Нажмите «Редактировать», чтобы вернуть их.")
+                    ? "Нет доступных устройств для редактирования."
+                    : "Все устройства скрыты. Удерживайте любую плитку 7 секунд, чтобы изменить список.")
             empty.textColor = .lightGray
             empty.textAlignment = .center
             empty.heightAnchor.constraint(equalToConstant: 70).isActive = true
@@ -480,23 +479,19 @@ final class ViewController: UIViewController {
         ])
 
         let hold = UILongPressGestureRecognizer(target: self, action: #selector(deviceLongPressed(_:)))
-        hold.minimumPressDuration = 0.45
+        hold.minimumPressDuration = 7.0
         hold.cancelsTouchesInView = false
         button.addGestureRecognizer(hold)
+        let drag = UIPanGestureRecognizer(target: self, action: #selector(deviceDragged(_:)))
+        drag.maximumNumberOfTouches = 1
+        button.addGestureRecognizer(drag)
         if isEditingDevices { startJiggle(button) }
         return button
     }
 
-    @objc private func editDevices() {
-        guard !devices.isEmpty else {
-            showMessage(title: "Редактирование", message: "Сначала подключитесь и загрузите устройства.")
-            return
-        }
+    private func editDevices() {
+        guard !devices.isEmpty else { return }
         isEditingDevices.toggle()
-        editButton.setTitle(isEditingDevices ? "ГОТОВО" : "✎ РЕДАКТИРОВАТЬ", for: .normal)
-        editButton.setTitleColor(isEditingDevices
-            ? UIColor(red: 0.25, green: 1.0, blue: 0.78, alpha: 1)
-            : UIColor(red: 0.55, green: 0.75, blue: 1, alpha: 1), for: .normal)
         renderDeviceButtons()
     }
 
@@ -524,22 +519,26 @@ final class ViewController: UIViewController {
     }
 
     @objc private func deviceLongPressed(_ gesture: UILongPressGestureRecognizer) {
-        guard let tile = gesture.view as? UIButton,
+        guard gesture.state == .began, gesture.view is UIButton, !devices.isEmpty else { return }
+        // Семисекундное удержание переключает режим редактирования.
+        editDevices()
+    }
+
+    @objc private func deviceDragged(_ gesture: UIPanGestureRecognizer) {
+        guard isEditingDevices, let tile = gesture.view as? UIButton,
               let id = tile.accessibilityIdentifier else { return }
         switch gesture.state {
         case .began:
-            longPressBeganInEditMode = isEditingDevices
-            if !isEditingDevices {
-                editDevices()
-            } else {
-                tile.transform = CGAffineTransform(scaleX: 1.06, y: 1.06)
-                tile.layer.zPosition = 20
-            }
+            tile.layer.zPosition = 30
+            tile.transform = CGAffineTransform(scaleX: 1.04, y: 1.04)
+        case .changed:
+            let translation = gesture.translation(in: deviceScrollView)
+            tile.center = CGPoint(x: tile.center.x + translation.x, y: tile.center.y + translation.y)
+            gesture.setTranslation(.zero, in: deviceScrollView)
         case .ended, .cancelled, .failed:
-            guard longPressBeganInEditMode else { return }
             tile.transform = .identity
             tile.layer.zPosition = 0
-            let point = gesture.location(in: deviceScrollView)
+            let point = tile.superview?.convert(tile.center, to: deviceScrollView) ?? .zero
             var nearestID: String?
             var nearestDistance = CGFloat.greatestFiniteMagnitude
             for row in deviceListStack.arrangedSubviews {
@@ -547,22 +546,18 @@ final class ViewController: UIViewController {
                     guard let candidateID = candidate.accessibilityIdentifier, candidateID != id else { continue }
                     let center = candidate.superview?.convert(candidate.center, to: deviceScrollView) ?? .zero
                     let distance = hypot(center.x - point.x, center.y - point.y)
-                    if distance < nearestDistance {
-                        nearestDistance = distance
-                        nearestID = candidateID
-                    }
+                    if distance < nearestDistance { nearestDistance = distance; nearestID = candidateID }
                 }
             }
-            if let targetID = nearestID, nearestDistance < 150,
+            if let targetID = nearestID, nearestDistance < 170,
                let from = deviceOrderIDs.firstIndex(of: id),
                let to = deviceOrderIDs.firstIndex(of: targetID) {
                 let moved = deviceOrderIDs.remove(at: from)
                 deviceOrderIDs.insert(moved, at: to)
                 UserDefaults.standard.set(deviceOrderIDs, forKey: deviceOrderKey)
-                renderDeviceButtons()
             }
-        default:
-            break
+            renderDeviceButtons()
+        default: break
         }
     }
 
