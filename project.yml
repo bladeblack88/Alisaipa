@@ -13,6 +13,8 @@ targets:
     platform: iOS
     sources:
       - path: Sources
+        excludes:
+          - IvideonTest/**
     dependencies:
       - package: Starscream
         product: Starscream
@@ -22,6 +24,25 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.bladeblack88.myhome
         PRODUCT_NAME: MY HOME
+        SWIFT_VERSION: "5.0"
+        IPHONEOS_DEPLOYMENT_TARGET: "12.0"
+        TARGETED_DEVICE_FAMILY: "2"
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+  IvideonTest:
+    type: application
+    platform: iOS
+    sources:
+      - path: Sources/IvideonTest
+      - path: Sources/IvideonAPI.swift
+    dependencies:
+      - package: Starscream
+        product: Starscream
+    info:
+      path: Supporting/IvideonTest-Info.plist
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.bladeblack88.ivideontest
+        PRODUCT_NAME: Ivideon Test
         SWIFT_VERSION: "5.0"
         IPHONEOS_DEPLOYMENT_TARGET: "12.0"
         TARGETED_DEVICE_FAMILY: "2"
