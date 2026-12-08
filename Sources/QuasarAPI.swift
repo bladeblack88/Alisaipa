@@ -304,6 +304,7 @@ final class QuasarAPI {
         guard !csrfRequestInFlight else { return }
         csrfRequestInFlight = true
         request("GET", "https://yandex.ru/iot", headers: [:], body: nil) { result in
+            DispatchQueue.main.async {
             let tokenResult: Result<String, Error>
             switch result {
             case .failure(let error):
@@ -324,6 +325,7 @@ final class QuasarAPI {
             self.csrfWaiters.removeAll()
             self.csrfRequestInFlight = false
             waiters.forEach { $0(tokenResult) }
+            }
         }
     }
 
