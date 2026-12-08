@@ -17,8 +17,19 @@ struct YandexDevice {
     let id: String
     let name: String
     let type: String
+    let itemType: String
     let isOn: Bool?
     let supportsOnOff: Bool
+
+    init(id: String, name: String, type: String, itemType: String = "device",
+         isOn: Bool?, supportsOnOff: Bool) {
+        self.id = id
+        self.name = name
+        self.type = type
+        self.itemType = itemType
+        self.isOn = isOn
+        self.supportsOnOff = supportsOnOff
+    }
 }
 
 final class DiagnosticsLogger {
