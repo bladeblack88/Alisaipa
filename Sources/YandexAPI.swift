@@ -1,5 +1,11 @@
 import Foundation
 
+struct YandexHomeInfo {
+    let devices: [YandexDevice]
+    let households: [String]
+    let requestID: String
+}
+
 struct YandexDevice {
     let id: String
     let name: String
@@ -19,7 +25,7 @@ final class YandexAPI {
         return token
     }
 
-    func fetchDevices(completion: @escaping (Result<[YandexDevice], Error>) -> Void) {
+    func fetchDevices(completion: @escaping (Result<YandexHomeInfo, Error>) -> Void) {
         request(path: "user/info", method: "GET", body: nil) { result in
             switch result {
             case .failure(let error): completion(.failure(error))
@@ -40,7 +46,9 @@ final class YandexAPI {
                                         isOn: retrievable ? value : nil,
                                         supportsOnOff: onOff != nil)
                 }
-                completion(.success(devices))
+                let households = (object["households"] as? [[String: Any]] ?? []).compactMap { $0["name"] as? String }
+                let requestID = object["request_id"] as? String ?? "нет"
+                completion(.success(YandexHomeInfo(devices: devices, households: households, requestID: requestID)))
             }
         }
     }
