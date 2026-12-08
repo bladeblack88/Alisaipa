@@ -20,15 +20,17 @@ struct YandexDevice {
     let itemType: String
     let isOn: Bool?
     let supportsOnOff: Bool
+    let metrics: [String]
 
     init(id: String, name: String, type: String, itemType: String = "device",
-         isOn: Bool?, supportsOnOff: Bool) {
+         isOn: Bool?, supportsOnOff: Bool, metrics: [String] = []) {
         self.id = id
         self.name = name
         self.type = type
         self.itemType = itemType
         self.isOn = isOn
         self.supportsOnOff = supportsOnOff
+        self.metrics = metrics
     }
 }
 
@@ -103,9 +105,10 @@ final class YandexAPI {
                     let retrievable = onOff?["retrievable"] as? Bool ?? false
                     let state = onOff?["state"] as? [String: Any]
                     let value = state?["value"] as? Bool
+                    let metrics = Self.readMetrics(raw["properties"] as? [[String: Any]] ?? [])
                     return YandexDevice(id: id, name: name, type: type,
                                         isOn: retrievable ? value : nil,
-                                        supportsOnOff: onOff != nil)
+                                        supportsOnOff: onOff != nil, metrics: metrics)
                 }
                 let households = (object["households"] as? [[String: Any]] ?? []).compactMap { $0["name"] as? String }
                 let scenarios = (object["scenarios"] as? [[String: Any]] ?? []).compactMap { raw -> YandexScenario? in
@@ -123,6 +126,22 @@ final class YandexAPI {
                 }
                 completion(.success(YandexHomeInfo(devices: devices, households: households, scenarios: scenarios, requestID: requestID)))
             }
+        }
+    }
+
+    private static func readMetrics(_ properties: [[String: Any]]) -> [String] {
+        let titles: [String: String] = [
+            "temperature": "Температура", "humidity": "Влажность",
+            "pressure": "Давление", "co2_level": "CO₂",
+            "pm1_density": "PM1", "pm2.5_density": "PM2.5",
+            "pm10_density": "PM10", "battery_level": "Батарея"
+        ]
+        return properties.compactMap { property in
+            let state = property["state"] as? [String: Any]
+            let instance = state?["instance"] as? String ?? property["instance"] as? String ?? ""
+            guard let title = titles[instance], let value = state?["value"] ?? property["value"] else { return nil }
+            let suffix = instance == "temperature" ? "°" : (instance == "humidity" ? "%" : (instance == "pressure" ? " мм" : (instance == "battery_level" ? "%" : "")))
+            return "\(title): \(value)\(suffix)"
         }
     }
 
