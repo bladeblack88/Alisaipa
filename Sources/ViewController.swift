@@ -351,37 +351,26 @@ final class ViewController: UIViewController {
     @objc private func deviceButtonTapped(_ sender: UIButton) {
         guard devices.indices.contains(sender.tag) else { return }
         let device = devices[sender.tag]
-        guard device.supportsOnOff else {
-            showMessage(title: device.name, message: "У этого устройства пока нет простого переключателя ВКЛ/ВЫКЛ.")
-            return
-        }
+        guard device.supportsOnOff else { return }
+
+        // Переключаем сразу, без диалога подтверждения.
         let target = device.isOn != true
-        let actionTitle = target ? "Включить" : "Выключить"
-        let alert = UIAlertController(title: device.name,
-                                      message: "Текущее состояние: \(device.isOn == true ? "включено" : "выключено").\n\(actionTitle) устройство?",
-                                      preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "Отмена", style: .cancel))
-        alert.addAction(UIAlertAction(title: actionTitle, style: .default) { [weak self] _ in
-            guard let self = self else { return }
-            QuasarAPI.shared.setPower(device: device, on: target) { result in
-                DispatchQueue.main.async {
-                    switch result {
-                    case .success:
-                        self.statusLabel.text = "КОМАНДА ОТПРАВЛЕНА"
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
-                            self.refreshDevices()
-                        }
-                    case .failure(let error):
-                        self.showMessage(title: "Ошибка команды", message: error.localizedDescription)
+        sender.isEnabled = false
+        QuasarAPI.shared.setPower(device: device, on: target) { [weak self, weak sender] result in
+            DispatchQueue.main.async {
+                guard let self = self else { return }
+                sender?.isEnabled = true
+                switch result {
+                case .success:
+                    self.statusLabel.text = target ? "КОМАНДА: ВКЛЮЧЕНИЕ" : "КОМАНДА: ВЫКЛЮЧЕНИЕ"
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+                        self.refreshDevices()
                     }
+                case .failure(let error):
+                    self.showMessage(title: "Ошибка команды", message: error.localizedDescription)
                 }
             }
-        })
-        if let popover = alert.popoverPresentationController {
-            popover.sourceView = sender
-            popover.sourceRect = sender.bounds
         }
-        present(alert, animated: true)
     }
 
     @objc private func sectionTapped(_ sender: UIButton) {
