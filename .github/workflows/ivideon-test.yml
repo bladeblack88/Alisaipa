@@ -15,7 +15,8 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-14
+    # Try the newer hosted macOS pool after repeated macos-14 allocation failures.
+    runs-on: macos-26
     timeout-minutes: 45
     steps:
       - name: Checkout
