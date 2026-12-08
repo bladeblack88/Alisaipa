@@ -161,13 +161,14 @@ final class QuasarAPI {
                             let type = raw["type"] as? String ?? raw["item_type"] as? String ?? ""
                             let itemType = raw["item_type"] as? String ?? "device"
                             let capabilities = raw["capabilities"] as? [[String: Any]] ?? []
+                            let metrics = Self.readMetrics(raw["properties"] as? [[String: Any]] ?? [])
                             let onOff = capabilities.first {
                                 ($0["type"] as? String) == "devices.capabilities.on_off"
                             }
                             let state = onOff?["state"] as? [String: Any]
                             let value = state?["value"] as? Bool
                             devices.append(YandexDevice(id: id, name: name, type: type, itemType: itemType,
-                                                        isOn: value, supportsOnOff: onOff != nil))
+                                                        isOn: value, supportsOnOff: onOff != nil, metrics: metrics))
                         }
                     }
                     DiagnosticsLogger.shared.write("QUASAR: домов=\(houses.count), устройств=\(devices.count)")
@@ -179,6 +180,22 @@ final class QuasarAPI {
         }
     }
 
+
+    private static func readMetrics(_ properties: [[String: Any]]) -> [String] {
+        let titles: [String: String] = [
+            "temperature": "Температура", "humidity": "Влажность",
+            "pressure": "Давление", "co2_level": "CO₂",
+            "pm1_density": "PM1", "pm2.5_density": "PM2.5",
+            "pm10_density": "PM10", "battery_level": "Батарея"
+        ]
+        return properties.compactMap { property in
+            let state = property["state"] as? [String: Any]
+            let instance = state?["instance"] as? String ?? property["instance"] as? String ?? ""
+            guard let title = titles[instance], let value = state?["value"] ?? property["value"] else { return nil }
+            let suffix = instance == "temperature" ? "°" : (instance == "humidity" ? "%" : (instance == "pressure" ? " мм" : (instance == "battery_level" ? "%" : "")))
+            return "\(title): \(value)\(suffix)"
+        }
+    }
 
     private func fetchCSRF(completion: @escaping (Result<String, Error>) -> Void) {
         request("GET", "https://yandex.ru/iot", headers: [:], body: nil) { result in
