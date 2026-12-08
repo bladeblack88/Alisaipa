@@ -1,4 +1,7 @@
 import UIKit
+import AVFoundation
+import CoreMedia
+import Starscream
 
 final class IvideonAPI {
     static let shared = IvideonAPI()
@@ -14,14 +17,14 @@ final class IvideonAPI {
         session = URLSession(configuration: config)
     }
 
-    func fetchPreview(completion: @escaping (Result<UIImage, Error>) -> Void) {
+    func liveStreamURL(completion: @escaping (Result<URL, Error>) -> Void) {
         guard let key = Bundle.main.object(forInfoDictionaryKey: "IvideonAPIKey") as? String,
               !key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            completion(.failure(error("Не задан ключ Ivideon. Добавьте IVIDEON_API_KEY в Secrets репозитория Alisaipa.")))
+            completion(.failure(error("Не задан ключ Ivideon. Проверьте Secret IVIDEON_API_KEY в GitHub.")))
             return
         }
         if let token = cachedToken {
-            requestPreview(token: token) { [weak self] result in
+            requestLiveURL(token: token) { [weak self] result in
                 if case .failure = result { self?.cachedToken = nil }
                 completion(result)
             }
@@ -30,7 +33,7 @@ final class IvideonAPI {
                 switch result {
                 case .success(let token):
                     self?.cachedToken = token
-                    self?.requestPreview(token: token, completion: completion)
+                    self?.requestLiveURL(token: token, completion: completion)
                 case .failure(let failure): completion(.failure(failure))
                 }
             }
@@ -96,15 +99,18 @@ final class IvideonAPI {
         return nil
     }
 
-    private func requestPreview(token: String, completion: @escaping (Result<UIImage, Error>) -> Void) {
-        var components = URLComponents(url: base.appendingPathComponent("cameras").appendingPathComponent(cameraID).appendingPathComponent("live_preview"), resolvingAgainstBaseURL: false)!
+    private func requestLiveURL(token: String, completion: @escaping (Result<URL, Error>) -> Void) {
+        var components = URLComponents(url: base.appendingPathComponent("cameras").appendingPathComponent(cameraID).appendingPathComponent("live_stream"), resolvingAgainstBaseURL: false)!
         components.queryItems = [
             URLQueryItem(name: "op", value: "GET"),
+            URLQueryItem(name: "access_token", value: token),
             URLQueryItem(name: "q", value: "2"),
-            URLQueryItem(name: "access_token", value: token)
+            URLQueryItem(name: "video_codecs", value: "h264"),
+            URLQueryItem(name: "audio_codecs", value: ""),
+            URLQueryItem(name: "format", value: "ws-fmp4")
         ]
         var request = URLRequest(url: components.url!)
-        request.setValue("image/jpeg, application/json", forHTTPHeaderField: "Accept")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
         request.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
         session.dataTask(with: request) { [weak self] data, response, networkError in
             if let networkError = networkError { completion(.failure(networkError)); return }
@@ -113,30 +119,21 @@ final class IvideonAPI {
                 return
             }
             guard (200..<300).contains(http.statusCode) else {
-                completion(.failure(self.apiError(data: data, response: response, label: "live_preview")))
+                completion(.failure(self.apiError(data: data, response: response, label: "live_stream")))
                 return
             }
-            if let image = UIImage(data: data) { completion(.success(image)); return }
-            if let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
-                let result = json["result"] as? [String: Any]
-                if let encoded = (result?["image"] as? String) ?? (result?["data"] as? String),
-                   let decoded = Data(base64Encoded: encoded), let image = UIImage(data: decoded) {
-                    completion(.success(image)); return
+            do {
+                let json = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+                if let success = json?["success"] as? Bool, !success {
+                    throw self.error(json?["message"] as? String ?? "Ivideon не создал поток")
                 }
-                if let text = (result?["url"] as? String) ?? (result?["img_url"] as? String),
-                   let url = URL(string: text) {
-                    self.session.dataTask(with: url) { imageData, _, fetchError in
-                        if let fetchError = fetchError { completion(.failure(fetchError)); return }
-                        if let imageData = imageData, let image = UIImage(data: imageData) {
-                            completion(.success(image))
-                        } else { completion(.failure(self.error("Ivideon вернул ссылку без изображения"))) }
-                    }.resume()
-                    return
+                guard let result = json?["result"] as? [String: Any],
+                      let rawURL = result["url"] as? String,
+                      let url = URL(string: rawURL), url.scheme?.lowercased() == "wss" else {
+                    throw self.error("Ivideon не вернул WebSocket-адрес видеопотока")
                 }
-                completion(.failure(self.error(json["message"] as? String ?? "Неизвестный ответ live_preview")))
-                return
-            }
-            completion(.failure(self.error("Ответ Ivideon не является изображением")))
+                completion(.success(url))
+            } catch { completion(.failure(error)) }
         }.resume()
     }
 
@@ -161,21 +158,287 @@ private extension URL {
     }
 }
 
-final class IvideonFullscreenViewController: UIViewController {
-    private let imageView = UIImageView()
+private struct MP4Box {
+    let type: String
+    let start: Int
+    let size: Int
+    let header: Int
+    var payload: Int { start + header }
+    var end: Int { start + size }
+}
+
+private struct VideoSample {
+    let bytes: Data
+    let duration: UInt32
+    let compositionOffset: Int64
+    let isSync: Bool
+}
+
+private final class IvideonMP4Decoder {
+    private(set) var formatDescription: CMFormatDescription?
+    private(set) var timescale: Int32 = 90000
+    private(set) var trackID: UInt32 = 0
+
+    func configure(initSegment: Data) throws {
+        guard let avcC = findBox(type: "avcC", in: initSegment),
+              let mdhd = findBox(type: "mdhd", in: initSegment),
+              let tkhd = findBox(type: "tkhd", in: initSegment) else {
+            throw failure("В init-сегменте нет avcC/mdhd/tkhd")
+        }
+        let mdhdVersion = byte(initSegment, mdhd.payload)
+        let scaleOffset = mdhd.payload + (mdhdVersion == 1 ? 20 : 12)
+        guard let scale = uint32(initSegment, scaleOffset), scale > 0 else {
+            throw failure("Не удалось прочитать timescale")
+        }
+        timescale = Int32(min(scale, UInt32(Int32.max)))
+        let tkhdVersion = byte(initSegment, tkhd.payload)
+        let idOffset = tkhd.payload + (tkhdVersion == 1 ? 20 : 12)
+        guard let id = uint32(initSegment, idOffset) else { throw failure("Не найден track ID") }
+        trackID = id
+
+        let record = initSegment.subdata(in: avcC.payload..<avcC.end)
+        guard record.count > 7 else { throw failure("Некорректный AVCDecoderConfigurationRecord") }
+        var cursor = 6
+        let spsCount = Int(record[5] & 0x1f)
+        var sets: [Data] = []
+        for _ in 0..<spsCount {
+            guard let length = uint16(record, cursor), length > 0 else { throw failure("Некорректный SPS") }
+            cursor += 2
+            guard cursor + Int(length) <= record.count else { throw failure("Обрезан SPS") }
+            sets.append(record.subdata(in: cursor..<(cursor + Int(length))))
+            cursor += Int(length)
+        }
+        guard cursor < record.count else { throw failure("В init-сегменте нет PPS") }
+        let ppsCount = Int(record[cursor]); cursor += 1
+        for _ in 0..<ppsCount {
+            guard let length = uint16(record, cursor), length > 0 else { throw failure("Некорректный PPS") }
+            cursor += 2
+            guard cursor + Int(length) <= record.count else { throw failure("Обрезан PPS") }
+            sets.append(record.subdata(in: cursor..<(cursor + Int(length))))
+            cursor += Int(length)
+        }
+        guard sets.count >= 2 else { throw failure("Не найдены SPS/PPS для H.264") }
+        var description: CMFormatDescription?
+        let pointers = sets.map { $0.withUnsafeBytes { $0.baseAddress!.assumingMemoryBound(to: UInt8.self) } }
+        let sizes = sets.map { $0.count }
+        let status = pointers.withUnsafeBufferPointer { pointerBuffer in
+            sizes.withUnsafeBufferPointer { sizeBuffer in
+                CMVideoFormatDescriptionCreateFromH264ParameterSets(
+                    allocator: kCFAllocatorDefault,
+                    parameterSetCount: sets.count,
+                    parameterSetPointers: pointerBuffer.baseAddress!,
+                    parameterSetSizes: sizeBuffer.baseAddress!,
+                    nalUnitHeaderLength: 4,
+                    formatDescriptionOut: &description
+                )
+            }
+        }
+        guard status == noErr, let desc = description else { throw failure("H.264 format description: \(status)") }
+        formatDescription = desc
+    }
+
+    func samples(from fragment: Data) throws -> (UInt64, [VideoSample]) {
+        let top = boxes(in: fragment, range: 0..<fragment.count)
+        guard let moof = top.first(where: { $0.type == "moof" }),
+              let mdat = top.first(where: { $0.type == "mdat" }) else {
+            throw failure("Фрагмент не содержит moof/mdat")
+        }
+        let trafs = boxes(in: fragment, range: (moof.payload + 8)..<moof.end)
+        guard let traf = trafs.first(where: { $0.type == "traf" }) else { throw failure("Нет traf") }
+        let children = boxes(in: fragment, range: (traf.payload + 8)..<traf.end)
+        guard let tfdt = children.first(where: { $0.type == "tfdt" }),
+              let trun = children.first(where: { $0.type == "trun" }) else {
+            throw failure("Нет tfdt/trun")
+        }
+        let version = byte(fragment, tfdt.payload)
+        let decodeTime: UInt64
+        if version == 1 {
+            guard let value = uint64(fragment, tfdt.payload + 4) else { throw failure("Некорректный tfdt") }
+            decodeTime = value
+        } else {
+            guard let value = uint32(fragment, tfdt.payload + 4) else { throw failure("Некорректный tfdt") }
+            decodeTime = UInt64(value)
+        }
+        let trunVersion = byte(fragment, trun.payload)
+        let flags = (UInt32(byte(fragment, trun.payload + 1)) << 16) |
+                    (UInt32(byte(fragment, trun.payload + 2)) << 8) |
+                    UInt32(byte(fragment, trun.payload + 3))
+        guard let count = uint32(fragment, trun.payload + 4), count > 0, count < 10000 else {
+            throw failure("Некорректный sample_count")
+        }
+        var cursor = trun.payload + 8
+        if flags & 0x000001 != 0 { cursor += 4 }
+        var firstFlags: UInt32?
+        if flags & 0x000004 != 0 {
+            firstFlags = uint32(fragment, cursor)
+            cursor += 4
+        }
+        var samples: [VideoSample] = []
+        var totalSize = 0
+        for index in 0..<Int(count) {
+            var duration: UInt32 = 3000
+            var size: UInt32 = 0
+            var sampleFlags: UInt32 = firstFlags ?? 0
+            var composition: Int64 = 0
+            if flags & 0x000100 != 0 {
+                guard let value = uint32(fragment, cursor) else { throw failure("Обрезан sample_duration") }
+                duration = value; cursor += 4
+            }
+            if flags & 0x000200 != 0 {
+                guard let value = uint32(fragment, cursor) else { throw failure("Обрезан sample_size") }
+                size = value; cursor += 4
+            } else { throw failure("В trun отсутствует sample_size") }
+            if flags & 0x000400 != 0 {
+                guard let value = uint32(fragment, cursor) else { throw failure("Обрезан sample_flags") }
+                sampleFlags = value; cursor += 4
+            }
+            if flags & 0x000800 != 0 {
+                guard let value = uint32(fragment, cursor) else { throw failure("Обрезан composition_time_offset") }
+                composition = trunVersion == 1 ? Int64(Int32(bitPattern: value)) : Int64(value)
+                cursor += 4
+            }
+            if size == 0 || size > 8 * 1024 * 1024 { throw failure("Недопустимый размер видеокадра") }
+            totalSize += Int(size)
+            samples.append(VideoSample(bytes: Data(), duration: duration, compositionOffset: composition,
+                                       isSync: (sampleFlags & 0x00010000) == 0))
+            if index == 0 && firstFlags == nil { firstFlags = sampleFlags }
+        }
+        let payloadStart = mdat.payload
+        guard payloadStart + totalSize <= mdat.end else { throw failure("Размеры sample не помещаются в mdat") }
+        if payloadStart + totalSize != mdat.end { throw failure("Размеры sample не совпадают с mdat") }
+        var position = payloadStart
+        var result: [VideoSample] = []
+        for sample in samples {
+            let size = Int(sampleSizeForSample(sample, fragment: fragment, trun: trun, flags: flags, index: result.count))
+            // The sizes are reparsed below from the trun to keep the fragment cursor exact.
+            _ = size
+        }
+        cursor = trun.payload + 8
+        if flags & 1 != 0 { cursor += 4 }
+        if flags & 4 != 0 { cursor += 4 }
+        for sample in samples {
+            if flags & 0x100 != 0 { cursor += 4 }
+            guard let sampleSize = uint32(fragment, cursor) else { throw failure("Некорректный sample size") }
+            cursor += 4
+            if flags & 0x400 != 0 { cursor += 4 }
+            if flags & 0x800 != 0 { cursor += 4 }
+            let end = position + Int(sampleSize)
+            let raw = fragment.subdata(in: position..<end)
+            position = end
+            let avcc: Data
+            if raw.count >= 5,
+               let prefixed = uint32(raw, 0), Int(prefixed) == raw.count - 4 {
+                avcc = raw
+            } else {
+                var converted = Data()
+                var length = UInt32(raw.count).bigEndian
+                withUnsafeBytes(of: &length) { converted.append(contentsOf: $0) }
+                converted.append(raw)
+                avcc = converted
+            }
+            result.append(VideoSample(bytes: avcc, duration: sample.duration,
+                                      compositionOffset: sample.compositionOffset, isSync: sample.isSync))
+        }
+        return (decodeTime, result)
+    }
+
+    private func sampleSizeForSample(_ sample: VideoSample, fragment: Data, trun: MP4Box, flags: UInt32, index: Int) -> UInt32 {
+        var cursor = trun.payload + 8
+        if flags & 1 != 0 { cursor += 4 }
+        if flags & 4 != 0 { cursor += 4 }
+        for _ in 0...index {
+            if flags & 0x100 != 0 { cursor += 4 }
+            let size = uint32(fragment, cursor) ?? 0
+            cursor += 4
+            if flags & 0x400 != 0 { cursor += 4 }
+            if flags & 0x800 != 0 { cursor += 4 }
+            if _ == index { return size }
+        }
+        return 0
+    }
+
+    private func findBox(type: String, in data: Data) -> MP4Box? {
+        let all = boxes(in: data, range: 0..<data.count)
+        if let found = all.first(where: { $0.type == type }) { return found }
+        for box in all where ["moov","trak","mdia","minf","stbl","edts","dinf","mvex"].contains(box.type) {
+            let start = box.payload + (box.type == "stsd" ? 8 : 0)
+            if start < box.end, let found = findBox(type: type, in: data.subdata(in: start..<box.end)) {
+                return MP4Box(type: found.type, start: box.start + (found.start - start), size: found.size, header: found.header)
+            }
+        }
+        // avcC and mdhd are also located by fourcc scan because stsd/sample-entry boxes have fixed headers.
+        if type == "avcC" || type == "mdhd" || type == "tkhd" {
+            let needle = Array(type.utf8)
+            if data.count >= 8 {
+                for i in 4..<(data.count - 4) where Array(data[i..<(i+4)]) == needle {
+                    let start = i - 4
+                    guard let size = uint32(data, start), size >= 8, start + Int(size) <= data.count else { continue }
+                    return MP4Box(type: type, start: start, size: Int(size), header: 8)
+                }
+            }
+        }
+        return nil
+    }
+
+    private func boxes(in data: Data, range: Range<Int>) -> [MP4Box] {
+        var result: [MP4Box] = []
+        var position = range.lowerBound
+        while position + 8 <= range.upperBound {
+            guard let rawSize = uint32(data, position) else { break }
+            let type = String(bytes: data[position+4..<position+8], encoding: .ascii) ?? ""
+            var size = Int(rawSize), header = 8
+            if rawSize == 1 {
+                guard let large = uint64(data, position + 8), large <= UInt64(Int.max) else { break }
+                size = Int(large); header = 16
+            } else if rawSize == 0 { size = range.upperBound - position }
+            if size < header || position + size > range.upperBound { break }
+            result.append(MP4Box(type: type, start: position, size: size, header: header))
+            position += size
+        }
+        return result
+    }
+
+    private func byte(_ data: Data, _ offset: Int) -> UInt8 {
+        return offset >= 0 && offset < data.count ? data[offset] : 0
+    }
+    private func uint16(_ data: Data, _ offset: Int) -> UInt16? {
+        guard offset >= 0, offset + 2 <= data.count else { return nil }
+        return (UInt16(data[offset]) << 8) | UInt16(data[offset+1])
+    }
+    private func uint32(_ data: Data, _ offset: Int) -> UInt32? {
+        guard offset >= 0, offset + 4 <= data.count else { return nil }
+        return (UInt32(data[offset]) << 24) | (UInt32(data[offset+1]) << 16) |
+               (UInt32(data[offset+2]) << 8) | UInt32(data[offset+3])
+    }
+    private func uint64(_ data: Data, _ offset: Int) -> UInt64? {
+        guard let hi = uint32(data, offset), let lo = uint32(data, offset + 4) else { return nil }
+        return (UInt64(hi) << 32) | UInt64(lo)
+    }
+    private func failure(_ text: String) -> Error {
+        NSError(domain: "IvideonMP4", code: 1, userInfo: [NSLocalizedDescriptionKey: text])
+    }
+}
+
+final class IvideonFullscreenViewController: UIViewController, WebSocketDelegate {
+    private let videoLayer = AVSampleBufferDisplayLayer()
     private let status = UILabel()
-    private var timer: Timer?
-    private var requestInFlight = false
+    private var socket: WebSocket?
+    private let decoder = IvideonMP4Decoder()
+    private var reconnecting = false
+    private var stopped = false
+    private var nextDecodeTime: UInt64 = 0
+    private var configured = false
 
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .black
-        imageView.contentMode = .scaleAspectFit
-        imageView.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(imageView)
+        videoLayer.videoGravity = .resizeAspect
+        videoLayer.backgroundColor = UIColor.black.cgColor
+        view.layer.addSublayer(videoLayer)
         status.text = "Подключение к Ivideon…"
         status.textColor = .white
         status.font = UIFont.systemFont(ofSize: 14, weight: .semibold)
+        status.textAlignment = .center
         status.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(status)
         let close = UIButton(type: .system)
@@ -188,12 +451,9 @@ final class IvideonFullscreenViewController: UIViewController {
         close.addTarget(self, action: #selector(closeTapped), for: .touchUpInside)
         view.addSubview(close)
         NSLayoutConstraint.activate([
-            imageView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            imageView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            imageView.topAnchor.constraint(equalTo: view.topAnchor),
-            imageView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-            status.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 20),
-            status.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -16),
+            status.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 12),
+            status.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -12),
+            status.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -14),
             close.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 12),
             close.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -16),
             close.widthAnchor.constraint(equalToConstant: 44),
@@ -201,35 +461,178 @@ final class IvideonFullscreenViewController: UIViewController {
         ])
     }
 
-    override func viewWillAppear(_ animated: Bool) {
-        super.viewWillAppear(animated)
-        refresh()
-        timer = Timer.scheduledTimer(withTimeInterval: 1.2, repeats: true) { [weak self] _ in self?.refresh() }
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        videoLayer.frame = view.bounds
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        stopped = false
+        connect()
     }
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
-        timer?.invalidate()
-        timer = nil
+        stop()
     }
+
+    deinit { stop() }
 
     @objc private func closeTapped() { dismiss(animated: true) }
 
-    private func refresh() {
-        guard !requestInFlight else { return }
-        requestInFlight = true
-        IvideonAPI.shared.fetchPreview { [weak self] result in
+    private func connect() {
+        guard !stopped, !reconnecting else { return }
+        reconnecting = true
+        status.text = "Получение адреса видеопотока…"
+        IvideonAPI.shared.liveStreamURL { [weak self] result in
             DispatchQueue.main.async {
-                guard let self = self else { return }
-                self.requestInFlight = false
+                guard let self = self, !self.stopped else { return }
+                self.reconnecting = false
                 switch result {
-                case .success(let image):
-                    self.imageView.image = image
-                    self.status.text = "IVIDEON · LIVE"
-                case .failure(let failure):
-                    self.status.text = failure.localizedDescription
+                case .success(let url):
+                    var request = URLRequest(url: url)
+                    request.timeoutInterval = 30
+                    let ws = WebSocket(request: request)
+                    ws.delegate = self
+                    self.socket = ws
+                    self.status.text = "Подключение к камере…"
+                    ws.connect()
+                case .failure(let error):
+                    self.status.text = error.localizedDescription
+                    self.retry()
                 }
             }
         }
+    }
+
+    func didReceive(event: WebSocketEvent, client: WebSocket) {
+        switch event {
+        case .connected:
+            DispatchQueue.main.async { self.status.text = "Поток подключён · ожидание кадров…" }
+        case .text(let text):
+            handleText(text)
+        case .binary(let data):
+            handleFragment(data)
+        case .disconnected(let reason, _):
+            DispatchQueue.main.async {
+                self.status.text = "Поток отключён: \(reason)"
+                self.socket = nil
+                self.retry()
+            }
+        case .error(let error):
+            DispatchQueue.main.async {
+                self.status.text = "Ошибка WebSocket: \(error?.localizedDescription ?? "неизвестно")"
+                self.socket = nil
+                self.retry()
+            }
+        default: break
+        }
+    }
+
+    private func handleText(_ text: String) {
+        guard let data = text.data(using: .utf8),
+              let message = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return }
+        if message["type"] as? String == "error" {
+            let reason = message["value"] as? String ?? message["message"] as? String ?? "Ошибка потока"
+            DispatchQueue.main.async { self.status.text = reason }
+            return
+        }
+        guard message["type"] as? String == "stream-init",
+              let encoded = message["data"] as? String,
+              let initData = Data(base64Encoded: encoded) else { return }
+        do {
+            try decoder.configure(initSegment: initData)
+            configured = true
+            nextDecodeTime = 0
+            DispatchQueue.main.async {
+                self.videoLayer.flush()
+                self.status.text = "Декодирование H.264…"
+            }
+        } catch {
+            DispatchQueue.main.async { self.status.text = "Ошибка формата видео: \(error.localizedDescription)" }
+        }
+    }
+
+    private func handleFragment(_ data: Data) {
+        guard configured else { return }
+        do {
+            let (decodeTime, samples) = try decoder.samples(from: data)
+            var timestamp = decodeTime
+            for sample in samples {
+                guard let format = decoder.formatDescription else { continue }
+                var block: CMBlockBuffer?
+                let blockStatus = CMBlockBufferCreateWithMemoryBlock(
+                    allocator: kCFAllocatorDefault,
+                    memoryBlock: nil,
+                    blockLength: sample.bytes.count,
+                    blockAllocator: kCFAllocatorDefault,
+                    customBlockSource: nil,
+                    offsetToData: 0,
+                    dataLength: sample.bytes.count,
+                    flags: 0,
+                    blockBufferOut: &block
+                )
+                guard blockStatus == kCMBlockBufferNoErr, let blockBuffer = block else {
+                    throw NSError(domain: "Ivideon", code: Int(blockStatus), userInfo: [NSLocalizedDescriptionKey: "Не удалось создать видеобуфер"])
+                }
+                let copyStatus = sample.bytes.withUnsafeBytes { raw -> OSStatus in
+                    guard let base = raw.baseAddress else { return -1 }
+                    return CMBlockBufferReplaceDataBytes(with: base, blockBuffer: blockBuffer, offsetIntoDestination: 0, dataLength: sample.bytes.count)
+                }
+                guard copyStatus == kCMBlockBufferNoErr else {
+                    throw NSError(domain: "Ivideon", code: Int(copyStatus), userInfo: [NSLocalizedDescriptionKey: "Не удалось записать видеокадр"])
+                }
+                var timing = CMSampleTimingInfo(
+                    duration: CMTime(value: Int64(sample.duration), timescale: decoder.timescale),
+                    presentationTimeStamp: CMTime(value: Int64(bitPattern: timestamp) + sample.compositionOffset, timescale: decoder.timescale),
+                    decodeTimeStamp: CMTime(value: Int64(bitPattern: timestamp), timescale: decoder.timescale)
+                )
+                var sampleSize = sample.bytes.count
+                var sampleBuffer: CMSampleBuffer?
+                let statusCode = CMSampleBufferCreateReady(
+                    allocator: kCFAllocatorDefault,
+                    dataBuffer: blockBuffer,
+                    formatDescription: format,
+                    sampleCount: 1,
+                    sampleTimingEntryCount: 1,
+                    sampleTimingArray: &timing,
+                    sampleSizeEntryCount: 1,
+                    sampleSizeArray: &sampleSize,
+                    sampleBufferOut: &sampleBuffer
+                )
+                guard statusCode == noErr, let ready = sampleBuffer else {
+                    throw NSError(domain: "Ivideon", code: Int(statusCode), userInfo: [NSLocalizedDescriptionKey: "Не удалось создать sample buffer"])
+                }
+                let attachments = CMSampleBufferGetSampleAttachmentsArray(ready, createIfNecessary: true)
+                if let attachments = attachments, CFArrayGetCount(attachments) > 0 {
+                    let dictionary = unsafeBitCast(CFArrayGetValueAtIndex(attachments, 0), to: CFMutableDictionary.self)
+                    let key = Unmanaged.passUnretained(kCMSampleAttachmentKey_NotSync).toOpaque()
+                    let value = Unmanaged.passUnretained(sample.isSync ? kCFBooleanFalse : kCFBooleanTrue).toOpaque()
+                    CFDictionarySetValue(dictionary, key, value)
+                }
+                DispatchQueue.main.async {
+                    if self.videoLayer.status == .failed { self.videoLayer.flush() }
+                    self.videoLayer.enqueue(ready)
+                    if self.videoLayer.isReadyForMoreMediaData { self.status.text = "IVIDEON · LIVE" }
+                }
+                timestamp += UInt64(sample.duration)
+            }
+            nextDecodeTime = timestamp
+        } catch {
+            DispatchQueue.main.async { self.status.text = "Ошибка видеокадра: \(error.localizedDescription)" }
+        }
+    }
+
+    private func retry() {
+        guard !stopped, !reconnecting else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in self?.connect() }
+    }
+
+    private func stop() {
+        stopped = true
+        socket?.disconnect()
+        socket = nil
+        videoLayer.flush()
     }
 }

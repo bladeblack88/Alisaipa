@@ -3,12 +3,20 @@ options:
   bundleIdPrefix: com.bladeblack88
   deploymentTarget:
     iOS: "12.0"
+packages:
+  Starscream:
+    url: https://github.com/daltoniam/Starscream
+    from: 4.0.8
+
 targets:
   MYHome:
     type: application
     platform: iOS
     sources:
       - path: Sources
+    dependencies:
+      - package: Starscream
+        product: Starscream
     info:
       path: Supporting/Info.plist
     settings:

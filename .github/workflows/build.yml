@@ -58,6 +58,19 @@ jobs:
             echo "YANDEX_OAUTH_TOKEN secret is not configured; app will show an authorization error."
           fi
 
+      - name: Embed Ivideon API key from Actions secret
+        env:
+          IVIDEON_API_KEY: ${{ secrets.IVIDEON_API_KEY }}
+        run: |
+          set -euo pipefail
+          APP="build/MYHome.xcarchive/Products/Applications/MY HOME.app"
+          if [ -n "${IVIDEON_API_KEY:-}" ]; then
+            /usr/libexec/PlistBuddy -c "Add :IvideonAPIKey string $IVIDEON_API_KEY" "$APP/Info.plist"
+            echo "Ivideon API key embedded in app bundle."
+          else
+            echo "IVIDEON_API_KEY secret is not configured; camera will show a setup error."
+          fi
+
       - name: Fake-sign for AppSync Unified
         run: |
           set -euo pipefail
@@ -93,7 +106,7 @@ jobs:
             Тестовая fakesigned IPA для jailbroken iPad.
             Для установки требуется AppSync Unified.
             Минимальная версия iOS: 12.0.
-            OAuth-токен передаётся через GitHub Actions secret.
+            Yandex OAuth и Ivideon API keys передаются через GitHub Actions secrets.
           files: build/MYHOME.ipa
           overwrite_files: true
           make_latest: false
