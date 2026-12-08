@@ -106,7 +106,7 @@ final class IvideonAPI {
             URLQueryItem(name: "access_token", value: token),
             URLQueryItem(name: "q", value: "2"),
             URLQueryItem(name: "video_codecs", value: "h264"),
-            URLQueryItem(name: "audio_codecs", value: ""),
+            URLQueryItem(name: "audio_codecs", value: "aac,mp3,pcma,pcmu"),
             URLQueryItem(name: "format", value: "ws-fmp4")
         ]
         var request = URLRequest(url: components.url!)
@@ -526,8 +526,12 @@ final class IvideonFullscreenViewController: UIViewController, WebSocketDelegate
             DispatchQueue.main.async { self.status.text = reason }
             return
         }
-        guard message["type"] as? String == "stream-init",
-              let encoded = message["data"] as? String,
+        guard message["type"] as? String == "stream-init" else { return }
+        let codecString = (message["codec_string"] as? String ?? message["codec"] as? String ?? "").lowercased()
+        if !codecString.isEmpty && !codecString.split(separator: ",").contains(where: { $0.hasPrefix("avc1") || $0 == "h264" }) {
+            return // Audio init segments are deliberately ignored; MY HOME plays video only.
+        }
+        guard let encoded = message["data"] as? String,
               let initData = Data(base64Encoded: encoded) else { return }
         do {
             try decoder.configure(initSegment: initData)
