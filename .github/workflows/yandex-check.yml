@@ -2,6 +2,9 @@ name: Проверка Яндекс Smart Home
 
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/yandex-check.yml"
   schedule:
     - cron: "*/15 * * * *"
 
