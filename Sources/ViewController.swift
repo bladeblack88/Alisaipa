@@ -428,8 +428,8 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
             let row = UIStackView()
             row.axis = .horizontal
             row.spacing = spacing
-            row.alignment = .fill
-            row.distribution = .fill
+            row.alignment = .center
+            row.distribution = .equalSpacing
             row.translatesAutoresizingMaskIntoConstraints = false
             for column in 0..<5 {
                 let itemPosition = rowIndex * 5 + column
@@ -437,11 +437,12 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
                     let deviceIndex = visible[itemPosition]
                     let tile = makeDeviceButton(devices[deviceIndex], index: deviceIndex)
                     tile.widthAnchor.constraint(equalToConstant: tileSize).isActive = true
-                    tile.heightAnchor.constraint(equalToConstant: tileSize).isActive = true
+                    tile.heightAnchor.constraint(equalTo: tile.widthAnchor).isActive = true
                     row.addArrangedSubview(tile)
                 } else {
                     let spacer = UIView()
                     spacer.widthAnchor.constraint(equalToConstant: tileSize).isActive = true
+                    spacer.heightAnchor.constraint(equalToConstant: tileSize).isActive = true
                     row.addArrangedSubview(spacer)
                 }
             }
