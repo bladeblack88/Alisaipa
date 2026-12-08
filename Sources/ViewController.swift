@@ -32,6 +32,7 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
     private var qrButton: UIButton!
     private var editButton: UIButton!
     private let climateTemperatureLabel = UILabel()
+    private let climateHumidityLabel = UILabel()
     private var draggingDeviceID: String?
     private var dragStartLocation: CGPoint = .zero
     private var dragStartCenter: CGPoint = .zero
@@ -160,17 +161,29 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         climateCard.layer.shadowRadius = 8
         climateCard.layer.shadowOffset = .zero
         climateTemperatureLabel.text = "🌡  --°"
-        climateTemperatureLabel.textColor = UIColor(red: 0.35, green: 1, blue: 0.86, alpha: 1)
-        climateTemperatureLabel.font = UIFont.systemFont(ofSize: 24, weight: .bold)
-        climateTemperatureLabel.textAlignment = .left
-        climateTemperatureLabel.translatesAutoresizingMaskIntoConstraints = false
-        climateCard.addSubview(climateTemperatureLabel)
+        climateHumidityLabel.text = "💧  --%"
+        for label in [climateTemperatureLabel, climateHumidityLabel] {
+            label.textColor = UIColor(red: 0.35, green: 1, blue: 0.86, alpha: 1)
+            label.font = UIFont.systemFont(ofSize: 21, weight: .bold)
+            label.textAlignment = .center
+            label.adjustsFontSizeToFitWidth = true
+            label.minimumScaleFactor = 0.8
+            label.translatesAutoresizingMaskIntoConstraints = false
+        }
+        let climateValues = UIStackView(arrangedSubviews: [climateTemperatureLabel, climateHumidityLabel])
+        climateValues.axis = .horizontal
+        climateValues.alignment = .center
+        climateValues.distribution = .fillEqually
+        climateValues.spacing = 8
+        climateValues.translatesAutoresizingMaskIntoConstraints = false
+        climateCard.addSubview(climateValues)
         NSLayoutConstraint.activate([
             climateCard.heightAnchor.constraint(equalToConstant: 58),
-            climateCard.widthAnchor.constraint(equalToConstant: 150),
-            climateTemperatureLabel.leadingAnchor.constraint(equalTo: climateCard.leadingAnchor, constant: 12),
-            climateTemperatureLabel.trailingAnchor.constraint(equalTo: climateCard.trailingAnchor, constant: -8),
-            climateTemperatureLabel.centerYAnchor.constraint(equalTo: climateCard.centerYAnchor)
+            climateCard.widthAnchor.constraint(equalToConstant: 250),
+            climateValues.leadingAnchor.constraint(equalTo: climateCard.leadingAnchor, constant: 8),
+            climateValues.trailingAnchor.constraint(equalTo: climateCard.trailingAnchor, constant: -8),
+            climateValues.topAnchor.constraint(equalTo: climateCard.topAnchor, constant: 4),
+            climateValues.bottomAnchor.constraint(equalTo: climateCard.bottomAnchor, constant: -4)
         ])
         root.addArrangedSubview(climateCard)
 
@@ -359,22 +372,38 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
 
 
     private func updateClimateTemperature() {
-        // Берём первое корректное показание от датчика, который не помечен Яндексом как недоступный.
+        // Температуру и влажность берём из одного доступного климатического датчика.
         let workingSensors = devices.filter { $0.isAvailable != false }
-        let temperature = workingSensors.compactMap { device -> String? in
-            guard let metric = device.metrics.first(where: {
-                let key = $0.lowercased()
+        let sensor = workingSensors.first { device in
+            device.metrics.contains { metric in
+                let key = metric.lowercased()
                 return key.contains("температура:") || key.contains("temperature:")
+                    || key.contains("влажность:") || key.contains("humidity:")
+            }
+        }
+
+        func value(for prefixes: [String], suffixes: [String], valid: (Double) -> Bool) -> String? {
+            guard let metric = sensor?.metrics.first(where: { metric in
+                let key = metric.lowercased()
+                return prefixes.contains { key.contains($0) }
             }) else { return nil }
-            let value = metric
-                .replacingOccurrences(of: "Температура:", with: "", options: .caseInsensitive)
-                .replacingOccurrences(of: "Temperature:", with: "", options: .caseInsensitive)
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-            let number = value.replacingOccurrences(of: "°", with: "").trimmingCharacters(in: .whitespaces)
-            guard let parsed = Double(number), parsed.isFinite, parsed > -80, parsed < 100 else { return nil }
-            return String(format: "%.1f°", parsed)
-        }.first
-        climateTemperatureLabel.text = "🌡  " + (temperature ?? "--°")
+            var raw = metric
+            for prefix in prefixes {
+                raw = raw.replacingOccurrences(of: prefix, with: "", options: .caseInsensitive)
+            }
+            for suffix in suffixes {
+                raw = raw.replacingOccurrences(of: suffix, with: "", options: .caseInsensitive)
+            }
+            raw = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+                .replacingOccurrences(of: ",", with: ".")
+            guard let number = Double(raw), number.isFinite, valid(number) else { return nil }
+            return String(format: "%.1f", number)
+        }
+
+        let temperature = value(for: ["Температура:", "Temperature:"], suffixes: ["°", "°C", " C"], valid: { $0 > -80 && $0 < 100 })
+        let humidity = value(for: ["Влажность:", "Humidity:"], suffixes: ["%", " %"], valid: { $0 >= 0 && $0 <= 100 })
+        climateTemperatureLabel.text = "🌡  " + (temperature.map { $0 + "°" } ?? "--°")
+        climateHumidityLabel.text = "💧  " + (humidity.map { $0 + "%" } ?? "--%")
     }
 
     @objc private func scenariosTapped(_ sender: UIButton) {
