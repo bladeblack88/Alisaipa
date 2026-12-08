@@ -113,6 +113,10 @@ final class QuasarAPI {
         }
     }
 
+    func hasSavedSession() -> Bool {
+        return loadToken() != nil
+    }
+
     func fetchDevices(completion: @escaping (Result<[YandexDevice], Error>) -> Void) {
         guard let token = xToken ?? loadToken() else {
             completion(.failure(error("Сначала подключите Яндекс через QR-код.")))
