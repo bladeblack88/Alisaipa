@@ -426,6 +426,24 @@ final class IvideonFullscreenViewController: UIViewController, WebSocketDelegate
     private var stopped = false
     private var nextDecodeTime: UInt64 = 0
     private var configured = false
+    private var negotiatedCodec = "не получен"
+    private var initSegmentBytes = 0
+    private var binaryMessageCount = 0
+    private var parsedSampleCount = 0
+    private var enqueuedSampleCount = 0
+    private var lastFragmentBytes = 0
+
+    private func updateDiagnostics(_ headline: String) {
+        let layerState: String
+        switch videoLayer.status {
+        case .unknown: layerState = "unknown"
+        case .rendering: layerState = "rendering"
+        case .failed: layerState = "failed"
+        @unknown default: layerState = "unknown"
+        }
+        let layerError = videoLayer.error.map { $0.localizedDescription } ?? "нет"
+        status.text = "\(headline)\nКодек: \(negotiatedCodec) · init: \(initSegmentBytes) Б\nWebSocket binary: \(binaryMessageCount) · последний пакет: \(lastFragmentBytes) Б\nКадров разобрано: \(parsedSampleCount) · передано экрану: \(enqueuedSampleCount)\nAVSampleBufferDisplayLayer: \(layerState)\nОшибка слоя: \(layerError)"
+    }
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -435,8 +453,12 @@ final class IvideonFullscreenViewController: UIViewController, WebSocketDelegate
         view.layer.addSublayer(videoLayer)
         status.text = "Подключение к Ivideon…"
         status.textColor = .white
-        status.font = UIFont.systemFont(ofSize: 14, weight: .semibold)
-        status.textAlignment = .center
+        status.font = UIFont.systemFont(ofSize: 12, weight: .semibold)
+        status.textAlignment = .left
+        status.numberOfLines = 0
+        status.backgroundColor = UIColor(white: 0.05, alpha: 0.82)
+        status.layer.cornerRadius = 8
+        status.clipsToBounds = true
         status.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(status)
         let close = UIButton(type: .system)
@@ -507,7 +529,7 @@ final class IvideonFullscreenViewController: UIViewController, WebSocketDelegate
     func didReceive(event: WebSocketEvent, client: WebSocketClient) {
         switch event {
         case .connected:
-            DispatchQueue.main.async { self.status.text = "Поток подключён · ожидание кадров…" }
+            DispatchQueue.main.async { self.updateDiagnostics("WebSocket подключён · ожидание init-сегмента") }
         case .text(let text):
             handleText(text)
         case .binary(let data):
@@ -537,33 +559,48 @@ final class IvideonFullscreenViewController: UIViewController, WebSocketDelegate
             return
         }
         guard message["type"] as? String == "stream-init" else { return }
-        let codecString = (message["codec_string"] as? String ?? message["codec"] as? String ?? "").lowercased()
-        if !codecString.isEmpty && !codecString.split(separator: ",").contains(where: { $0.hasPrefix("avc1") || $0 == "h264" }) {
+        let codecString = (message["codec_string"] as? String ?? message["codec"] as? String ?? "не указан").lowercased()
+        negotiatedCodec = codecString
+        guard let encoded = message["data"] as? String,
+              let initData = Data(base64Encoded: encoded) else {
+            DispatchQueue.main.async { self.updateDiagnostics("Получен stream-init, но в нём нет base64 data") }
+            return
+        }
+        initSegmentBytes = initData.count
+        if !codecString.isEmpty && codecString != "не указан" &&
+            !codecString.split(separator: ",").contains(where: { $0.hasPrefix("avc1") || $0 == "h264" }) {
             DispatchQueue.main.async {
-                self.status.text = "Сервер прислал кодек: \(codecString)\\nПоток получен, но декодер этого формата пока не реализован."
+                self.updateDiagnostics("Сервер согласовал неподдерживаемый декодером кодек")
             }
             return // Never pass a non-H.264 init segment to the H.264 parser.
         }
-        guard let encoded = message["data"] as? String,
-              let initData = Data(base64Encoded: encoded) else { return }
         do {
             try decoder.configure(initSegment: initData)
             configured = true
             nextDecodeTime = 0
             DispatchQueue.main.async {
                 self.videoLayer.flush()
-                self.status.text = "Получен H.264 · декодирование…"
+                self.updateDiagnostics("Init-сегмент H.264 разобран · жду видеокадры")
             }
         } catch {
-            DispatchQueue.main.async { self.status.text = "Ошибка формата видео: \(error.localizedDescription)" }
+            DispatchQueue.main.async { self.updateDiagnostics("Ошибка init-сегмента: \(error.localizedDescription)") }
         }
     }
 
     private func handleFragment(_ data: Data) {
-        guard configured else { return }
+        binaryMessageCount += 1
+        lastFragmentBytes = data.count
+        guard configured else {
+            DispatchQueue.main.async { self.updateDiagnostics("Приходят binary-пакеты, но init-сегмент ещё не разобран") }
+            return
+        }
         do {
-            guard let parsed = try decoder.samples(from: data) else { return }
+            guard let parsed = try decoder.samples(from: data) else {
+                DispatchQueue.main.async { self.updateDiagnostics("Пакет пропущен (другая дорожка, вероятно аудио)") }
+                return
+            }
             let (decodeTime, samples) = parsed
+            parsedSampleCount += samples.count
             var timestamp = decodeTime
             for sample in samples {
                 guard let format = decoder.formatDescription else { continue }
@@ -620,13 +657,14 @@ final class IvideonFullscreenViewController: UIViewController, WebSocketDelegate
                 DispatchQueue.main.async {
                     if self.videoLayer.status == .failed { self.videoLayer.flush() }
                     self.videoLayer.enqueue(ready)
-                    if self.videoLayer.isReadyForMoreMediaData { self.status.text = "IVIDEON · LIVE" }
+                    self.enqueuedSampleCount += 1
+                    self.updateDiagnostics("Кадр передан видеослою · проверяем вывод")
                 }
                 timestamp += UInt64(sample.duration)
             }
             nextDecodeTime = timestamp
         } catch {
-            DispatchQueue.main.async { self.status.text = "Ошибка видеокадра: \(error.localizedDescription)" }
+            DispatchQueue.main.async { self.updateDiagnostics("Ошибка разбора видеопакета: \(error.localizedDescription)") }
         }
     }
 
