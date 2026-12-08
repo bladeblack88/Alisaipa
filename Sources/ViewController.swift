@@ -551,38 +551,44 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
     }
 
     private func updateClimateTemperature() {
-        // Температуру и влажность берём из одного доступного климатического датчика.
-        let workingSensors = devices.filter { $0.isAvailable != false }
-        let sensor = workingSensors.first { device in
-            device.metrics.contains { metric in
-                let key = metric.lowercased()
-                return key.contains("температура:") || key.contains("temperature:")
-                    || key.contains("влажность:") || key.contains("humidity:")
+        // Не скрываем последние показания только потому, что API пометил датчик
+        // как временно недоступный: если значения пришли, показываем их.
+        func value(in device: YandexDevice, labels: [String], valid: (Double) -> Bool) -> String? {
+            for metric in device.metrics {
+                let normalized = metric.lowercased()
+                guard labels.contains(where: { normalized.contains($0) }) else { continue }
+                guard let range = metric.range(of: #"[-+]?[0-9]+(?:[.,][0-9]+)?"#,
+                                               options: .regularExpression) else { continue }
+                let raw = String(metric[range]).replacingOccurrences(of: ",", with: ".")
+                guard let number = Double(raw), number.isFinite, valid(number) else { continue }
+                return String(format: "%.1f", number)
             }
+            return nil
         }
 
-        func value(for prefixes: [String], suffixes: [String], valid: (Double) -> Bool) -> String? {
-            guard let metric = sensor?.metrics.first(where: { metric in
-                let key = metric.lowercased()
-                return prefixes.contains { key.contains($0) }
-            }) else { return nil }
-            var raw = metric
-            for prefix in prefixes {
-                raw = raw.replacingOccurrences(of: prefix, with: "", options: .caseInsensitive)
-            }
-            for suffix in suffixes {
-                raw = raw.replacingOccurrences(of: suffix, with: "", options: .caseInsensitive)
-            }
-            raw = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-                .replacingOccurrences(of: ",", with: ".")
-            guard let number = Double(raw), number.isFinite, valid(number) else { return nil }
-            return String(format: "%.1f", number)
+        let readings = devices.compactMap { device -> (YandexDevice, String?, String?)? in
+            let temperature = value(in: device, labels: ["температура", "temperature"],
+                                     valid: { $0 > -80 && $0 < 100 })
+            let humidity = value(in: device, labels: ["влажность", "humidity"],
+                                 valid: { $0 >= 0 && $0 <= 100 })
+            guard temperature != nil || humidity != nil else { return nil }
+            return (device, temperature, humidity)
         }
-
-        let temperature = value(for: ["Температура:", "Temperature:"], suffixes: ["°C", "°", " C"], valid: { $0 > -80 && $0 < 100 })
-        let humidity = value(for: ["Влажность:", "Humidity:"], suffixes: ["%", " %"], valid: { $0 >= 0 && $0 <= 100 })
-        climateTemperatureLabel.text = "🌡  " + (temperature.map { $0 + "°" } ?? "--°")
-        climateHumidityLabel.text = "💧  " + (humidity.map { $0 + "%" } ?? "--%")
+        // Предпочитаем один датчик, у которого есть оба значения.
+        let selected = readings.first(where: { $0.1 != nil && $0.2 != nil }) ?? readings.first
+        if let selected = selected {
+            climateTemperatureLabel.text = "🌡  " + (selected.1.map { $0 + "°" } ?? "--°")
+            climateHumidityLabel.text = "💧  " + (selected.2.map { $0 + "%" } ?? "--%")
+            DiagnosticsLogger.shared.write("КЛИМАТ: датчик «\\(selected.0.name)», показания=\\(selected.0.metrics.joined(separator: " | "))")
+        } else {
+            climateTemperatureLabel.text = "🌡  --°"
+            climateHumidityLabel.text = "💧  --%"
+            let sensorNames = devices.filter {
+                let name = ($0.name + " " + $0.type).lowercased()
+                return name.contains("датчик") || name.contains("sensor") || name.contains("климат") || name.contains("термом")
+            }.map { $0.name }
+            DiagnosticsLogger.shared.write("КЛИМАТ: показания не найдены; устройств=\\(devices.count), кандидаты=\\(sensorNames.joined(separator: ", "))")
+        }
     }
 
     @objc private func scenariosTapped(_ sender: UIButton) {
