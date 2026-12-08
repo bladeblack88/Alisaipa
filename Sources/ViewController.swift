@@ -222,6 +222,7 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         controller.onDevicesLoaded = { [weak self] devices in
             guard let self = self else { return }
             self.quasarConnected = true
+            QuasarAPI.shared.prepareForActions()
             self.devices = devices
             self.synchronizeDeviceOrder()
             self.connectionOK = true
@@ -243,6 +244,7 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
                     guard let self = self else { return }
                     switch result {
                     case .success(let devices):
+                        QuasarAPI.shared.prepareForActions()
                         self.devices = devices
                         self.synchronizeDeviceOrder()
                         self.connectionOK = true
@@ -345,17 +347,22 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
 
 
     private func updateClimateTemperature() {
-        let sensor = devices.first { device in
-            device.metrics.contains { $0.lowercased().contains("температура:") }
-        }
-        if let metric = sensor?.metrics.first(where: { $0.lowercased().contains("температура:") }) {
-            let value = metric.replacingOccurrences(of: "Температура:", with: "")
-                .replacingOccurrences(of: "температура:", with: "")
-                .trimmingCharacters(in: .whitespaces)
-            climateTemperatureLabel.text = "🌡  " + value
-        } else {
-            climateTemperatureLabel.text = "🌡  --°"
-        }
+        // Берём первое корректное показание от датчика, который не помечен Яндексом как недоступный.
+        let workingSensors = devices.filter { $0.isAvailable != false }
+        let temperature = workingSensors.compactMap { device -> String? in
+            guard let metric = device.metrics.first(where: {
+                let key = $0.lowercased()
+                return key.contains("температура:") || key.contains("temperature:")
+            }) else { return nil }
+            let value = metric
+                .replacingOccurrences(of: "Температура:", with: "", options: .caseInsensitive)
+                .replacingOccurrences(of: "Temperature:", with: "", options: .caseInsensitive)
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            let number = value.replacingOccurrences(of: "°", with: "").trimmingCharacters(in: .whitespaces)
+            guard let parsed = Double(number), parsed.isFinite, parsed > -80, parsed < 100 else { return nil }
+            return String(format: "%.1f°", parsed)
+        }.first
+        climateTemperatureLabel.text = "🌡  " + (temperature ?? "--°")
     }
 
     @objc private func scenariosTapped(_ sender: UIButton) {
@@ -445,13 +452,13 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
 
     private func deviceIcon(for device: YandexDevice) -> String {
         let value = (device.name + " " + device.type).lowercased()
-        if ["light","lamp","свет","ламп","люстр"].contains(where: { value.contains($0) }) { return "💡" }
-        if ["socket","розет"].contains(where: { value.contains($0) }) { return "🔌" }
-        if ["climate","thermostat","климат","кондиц","температ"].contains(where: { value.contains($0) }) { return "❄️" }
-        if ["curtain","blind","штор","жалюзи"].contains(where: { value.contains($0) }) { return "🪟" }
-        if ["camera","камера","виде"].contains(where: { value.contains($0) }) { return "📷" }
-        if ["water","leak","протеч","вод"].contains(where: { value.contains($0) }) { return "💧" }
-        if ["sensor","датчик","охран"].contains(where: { value.contains($0) }) { return "◈" }
+        if ["light","lamp","свет","ламп","люстр"].contains(where: { value.contains($0) }) { return "●" }
+        if ["socket","розет"].contains(where: { value.contains($0) }) { return "▣" }
+        if ["climate","thermostat","климат","кондиц","температ"].contains(where: { value.contains($0) }) { return "❄" }
+        if ["curtain","blind","штор","жалюзи"].contains(where: { value.contains($0) }) { return "▥" }
+        if ["camera","камера","виде"].contains(where: { value.contains($0) }) { return "◉" }
+        if ["water","leak","протеч","вод"].contains(where: { value.contains($0) }) { return "◆" }
+        if ["sensor","датчик","охран"].contains(where: { value.contains($0) }) { return "◇" }
         return "⌂"
     }
 
@@ -490,7 +497,10 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
 
         let icon = UILabel()
         icon.text = deviceIcon(for: device)
-        icon.font = UIFont.systemFont(ofSize: 60)
+        icon.font = UIFont.systemFont(ofSize: 48, weight: .medium)
+        icon.textColor = UIColor(red: 0.35, green: 1.0, blue: 0.86, alpha: 1)
+        icon.adjustsFontSizeToFitWidth = true
+        icon.minimumScaleFactor = 0.9
         icon.textAlignment = .center
         icon.tag = 201
 
