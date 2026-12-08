@@ -113,13 +113,6 @@ final class ViewController: UIViewController {
         root.addArrangedSubview(deviceScrollView)
         deviceScrollView.heightAnchor.constraint(greaterThanOrEqualToConstant: 260).isActive = true
 
-        let scenariosButton = UIButton(type: .system)
-        scenariosButton.setTitle("СЦЕНАРИИ", for: .normal)
-        scenariosButton.setTitleColor(UIColor(red: 0.48, green: 0.78, blue: 1, alpha: 1), for: .normal)
-        scenariosButton.titleLabel?.font = UIFont.systemFont(ofSize: 13, weight: .bold)
-        scenariosButton.addTarget(self, action: #selector(scenariosTapped(_:)), for: .touchUpInside)
-        root.addArrangedSubview(scenariosButton)
-
         diagnosticsView.translatesAutoresizingMaskIntoConstraints = false
         diagnosticsView.backgroundColor = UIColor(white: 0.10, alpha: 1)
         diagnosticsView.textColor = UIColor(red: 0.72, green: 0.84, blue: 0.95, alpha: 1)
@@ -357,53 +350,78 @@ final class ViewController: UIViewController {
     private func makeDeviceButton(_ device: YandexDevice, index: Int) -> UIButton {
         let button = UIButton(type: .custom)
         button.tag = index
-        button.layer.cornerRadius = 17
-        button.layer.borderWidth = 1
-        let isOn = device.isOn == true
-        let accent = isOn ? UIColor(red: 0.20, green: 0.72, blue: 1, alpha: 1) : UIColor(white: 0.42, alpha: 1)
-        button.backgroundColor = isOn
-            ? UIColor(red: 0.055, green: 0.19, blue: 0.30, alpha: 1)
-            : UIColor(red: 0.105, green: 0.13, blue: 0.20, alpha: 1)
-        button.layer.borderColor = accent.withAlphaComponent(0.65).cgColor
-        button.layer.shadowColor = accent.cgColor
-        button.layer.shadowOpacity = 0.28
-        button.layer.shadowRadius = 9
-        button.layer.shadowOffset = CGSize(width: 0, height: 3)
+        button.layer.cornerRadius = 18
+        button.layer.borderWidth = 1.4
         button.clipsToBounds = false
+
+        let isOn = device.isOn == true
+        let accent = isOn
+            ? UIColor(red: 0.12, green: 0.98, blue: 0.84, alpha: 1)
+            : UIColor(red: 0.12, green: 0.68, blue: 0.66, alpha: 1)
+        button.backgroundColor = isOn
+            ? UIColor(red: 0.025, green: 0.22, blue: 0.21, alpha: 1)
+            : UIColor(red: 0.045, green: 0.13, blue: 0.15, alpha: 1)
+        button.layer.borderColor = accent.withAlphaComponent(isOn ? 0.95 : 0.55).cgColor
+        button.layer.shadowColor = accent.cgColor
+        button.layer.shadowOpacity = isOn ? 0.48 : 0.22
+        button.layer.shadowRadius = isOn ? 13 : 7
+        button.layer.shadowOffset = .zero
+
+        // Мягкое бирюзовое свечение по внутреннему краю плитки.
+        let innerGlow = CAShapeLayer()
+        innerGlow.frame = CGRect(x: 3, y: 3, width: 1, height: 1)
+        innerGlow.path = UIBezierPath(roundedRect: button.bounds.insetBy(dx: 5, dy: 5), cornerRadius: 14).cgPath
+        innerGlow.fillColor = UIColor.clear.cgColor
+        innerGlow.strokeColor = accent.withAlphaComponent(isOn ? 0.42 : 0.20).cgColor
+        innerGlow.lineWidth = 2
+        innerGlow.shadowColor = accent.cgColor
+        innerGlow.shadowOpacity = isOn ? 0.85 : 0.42
+        innerGlow.shadowRadius = 9
+        innerGlow.shadowOffset = .zero
+        button.layer.addSublayer(innerGlow)
 
         let icon = UILabel()
         icon.text = deviceIcon(for: device)
-        icon.font = UIFont.systemFont(ofSize: 27)
+        icon.font = UIFont.systemFont(ofSize: 30)
         icon.textAlignment = .center
         icon.tag = 201
+        icon.widthAnchor.constraint(equalToConstant: 42).isActive = true
+
         let name = UILabel()
         name.text = device.name
-        name.textColor = .white
+        name.textColor = UIColor(red: 0.90, green: 1.0, blue: 0.98, alpha: 1)
         name.font = UIFont.systemFont(ofSize: 14, weight: .semibold)
-        name.textAlignment = .center
+        name.textAlignment = .left
         name.numberOfLines = 2
         name.lineBreakMode = .byTruncatingTail
+
         let state = UILabel()
         state.text = device.isOn == true ? "● ВКЛЮЧЕНО" : (device.isOn == false ? "○ ВЫКЛЮЧЕНО" : (device.supportsOnOff ? "СОСТОЯНИЕ — ?" : "НЕТ ПЕРЕКЛЮЧАТЕЛЯ"))
         state.textColor = accent
         state.font = UIFont.systemFont(ofSize: 9, weight: .bold)
-        state.textAlignment = .center
+        state.textAlignment = .left
         state.tag = 202
 
-        let stack = UIStackView(arrangedSubviews: [icon, name, state])
-        stack.axis = .vertical
-        stack.alignment = .fill
-        stack.distribution = .equalCentering
-        stack.spacing = 2
+        let textStack = UIStackView(arrangedSubviews: [name, state])
+        textStack.axis = .vertical
+        textStack.alignment = .leading
+        textStack.distribution = .equalCentering
+        textStack.spacing = 5
+
+        let stack = UIStackView(arrangedSubviews: [icon, textStack])
+        stack.axis = .horizontal
+        stack.alignment = .center
+        stack.distribution = .fill
+        stack.spacing = 8
         stack.isUserInteractionEnabled = false
         stack.translatesAutoresizingMaskIntoConstraints = false
         button.addSubview(stack)
         NSLayoutConstraint.activate([
-            stack.leadingAnchor.constraint(equalTo: button.leadingAnchor, constant: 5),
-            stack.trailingAnchor.constraint(equalTo: button.trailingAnchor, constant: -5),
-            stack.topAnchor.constraint(equalTo: button.topAnchor, constant: 7),
-            stack.bottomAnchor.constraint(equalTo: button.bottomAnchor, constant: -7),
-            icon.heightAnchor.constraint(equalToConstant: 30)
+            stack.leadingAnchor.constraint(equalTo: button.leadingAnchor, constant: 10),
+            stack.trailingAnchor.constraint(equalTo: button.trailingAnchor, constant: -8),
+            stack.centerYAnchor.constraint(equalTo: button.centerYAnchor),
+            stack.topAnchor.constraint(greaterThanOrEqualTo: button.topAnchor, constant: 7),
+            stack.bottomAnchor.constraint(lessThanOrEqualTo: button.bottomAnchor, constant: -7)
         ])
         button.addTarget(self, action: #selector(deviceButtonTapped(_:)), for: .touchUpInside)
         button.isEnabled = device.supportsOnOff
