@@ -33,6 +33,8 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
     private var editButton: UIButton!
     private let climateTemperatureLabel = UILabel()
     private let climateHumidityLabel = UILabel()
+    private let weatherLabel = UILabel()
+    private var weatherRefreshTimer: Timer?
     private var draggingDeviceID: String?
     private var dragStartLocation: CGPoint = .zero
     private var dragStartCenter: CGPoint = .zero
@@ -61,13 +63,17 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
                 self.statusLabel.textColor = UIColor(red: 0.48, green: 0.78, blue: 1, alpha: 1)
             }
             self.refreshDevices()
+            self.refreshWeather()
             self.refreshTimer = Timer.scheduledTimer(withTimeInterval: 10, repeats: true) { [weak self] _ in
                 self?.refreshDevices()
+            }
+            self.weatherRefreshTimer = Timer.scheduledTimer(withTimeInterval: 900, repeats: true) { [weak self] _ in
+                self?.refreshWeather()
             }
         }
     }
 
-    deinit { refreshTimer?.invalidate() }
+    deinit { refreshTimer?.invalidate(); weatherRefreshTimer?.invalidate() }
     override var prefersStatusBarHidden: Bool { return true }
 
     private func buildInterface() {
@@ -186,6 +192,29 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
             climateValues.bottomAnchor.constraint(equalTo: climateCard.bottomAnchor, constant: -4)
         ])
         root.addArrangedSubview(climateCard)
+
+        let weatherCard = UIView()
+        weatherCard.backgroundColor = UIColor(red: 0.035, green: 0.12, blue: 0.20, alpha: 1)
+        weatherCard.layer.cornerRadius = 12
+        weatherCard.layer.borderWidth = 1
+        weatherCard.layer.borderColor = UIColor(red: 0.30, green: 0.66, blue: 1, alpha: 0.65).cgColor
+        weatherLabel.text = "ПОГОДА · ДОНЕЦК · ЗАГРУЗКА…"
+        weatherLabel.textColor = UIColor(red: 0.65, green: 0.84, blue: 1, alpha: 1)
+        weatherLabel.font = UIFont.systemFont(ofSize: 14, weight: .semibold)
+        weatherLabel.textAlignment = .center
+        weatherLabel.adjustsFontSizeToFitWidth = true
+        weatherLabel.minimumScaleFactor = 0.75
+        weatherLabel.translatesAutoresizingMaskIntoConstraints = false
+        weatherCard.addSubview(weatherLabel)
+        NSLayoutConstraint.activate([
+            weatherCard.heightAnchor.constraint(equalToConstant: 42),
+            weatherCard.widthAnchor.constraint(equalToConstant: 250),
+            weatherLabel.leadingAnchor.constraint(equalTo: weatherCard.leadingAnchor, constant: 8),
+            weatherLabel.trailingAnchor.constraint(equalTo: weatherCard.trailingAnchor, constant: -8),
+            weatherLabel.topAnchor.constraint(equalTo: weatherCard.topAnchor, constant: 4),
+            weatherLabel.bottomAnchor.constraint(equalTo: weatherCard.bottomAnchor, constant: -4)
+        ])
+        root.addArrangedSubview(weatherCard)
 
         diagnosticsView.translatesAutoresizingMaskIntoConstraints = false
         diagnosticsView.backgroundColor = UIColor(white: 0.10, alpha: 1)
@@ -370,6 +399,24 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
     }
 
 
+
+    private func refreshWeather() {
+        YandexWeatherAPI.shared.fetchCurrent { [weak self] result in
+            DispatchQueue.main.async {
+                guard let self = self else { return }
+                switch result {
+                case .success(let weather):
+                    self.weatherLabel.text = "ДОНЕЦК · \(weather.condition) · \(weather.temperature > 0 ? "+" : "")\(weather.temperature)° · \(weather.humidity)%"
+                    self.weatherLabel.textColor = UIColor(red: 0.65, green: 0.84, blue: 1, alpha: 1)
+                case .failure(let error):
+                    self.weatherLabel.text = "ДОНЕЦК · ПОГОДА НЕДОСТУПНА"
+                    self.weatherLabel.textColor = UIColor(red: 1, green: 0.55, blue: 0.48, alpha: 1)
+                    DiagnosticsLogger.shared.write("ОШИБКА ПОГОДЫ: \(error.localizedDescription)")
+                    self.updateDiagnosticsOnScreen()
+                }
+            }
+        }
+    }
 
     private func updateClimateTemperature() {
         // Температуру и влажность берём из одного доступного климатического датчика.
