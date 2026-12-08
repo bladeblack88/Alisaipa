@@ -31,6 +31,7 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
     private var qrButton: UIButton!
     private var editButton: UIButton!
     private let climateTemperatureLabel = UILabel()
+    private var cameraButton: UIButton!
     private var draggingDeviceID: String?
     private var dragStartLocation: CGPoint = .zero
     private var dragStartCenter: CGPoint = .zero
@@ -160,7 +161,31 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
             climateTemperatureLabel.trailingAnchor.constraint(equalTo: climateCard.trailingAnchor, constant: -8),
             climateTemperatureLabel.centerYAnchor.constraint(equalTo: climateCard.centerYAnchor)
         ])
-        root.addArrangedSubview(climateCard)
+        cameraButton = UIButton(type: .custom)
+        cameraButton.backgroundColor = UIColor(red: 0.035, green: 0.12, blue: 0.20, alpha: 1)
+        cameraButton.layer.cornerRadius = 14
+        cameraButton.layer.borderWidth = 1.3
+        cameraButton.layer.borderColor = UIColor(red: 0.20, green: 0.72, blue: 1, alpha: 0.8).cgColor
+        cameraButton.layer.shadowColor = UIColor(red: 0.16, green: 0.62, blue: 1, alpha: 1).cgColor
+        cameraButton.layer.shadowOpacity = 0.35
+        cameraButton.layer.shadowRadius = 9
+        cameraButton.layer.shadowOffset = .zero
+        cameraButton.setTitle("◉  IVIDEON\\nОТКРЫТЬ КАМЕРУ", for: .normal)
+        cameraButton.titleLabel?.numberOfLines = 2
+        cameraButton.titleLabel?.textAlignment = .center
+        cameraButton.titleLabel?.font = UIFont.systemFont(ofSize: 15, weight: .bold)
+        cameraButton.setTitleColor(UIColor(red: 0.55, green: 0.83, blue: 1, alpha: 1), for: .normal)
+        cameraButton.addTarget(self, action: #selector(openIvideonCamera), for: .touchUpInside)
+        cameraButton.translatesAutoresizingMaskIntoConstraints = false
+        cameraButton.heightAnchor.constraint(equalToConstant: 82).isActive = true
+        cameraButton.widthAnchor.constraint(equalTo: view.widthAnchor, multiplier: 0.52).isActive = true
+
+        let bottomTiles = UIStackView(arrangedSubviews: [climateCard, cameraButton])
+        bottomTiles.axis = .horizontal
+        bottomTiles.alignment = .center
+        bottomTiles.distribution = .equalSpacing
+        bottomTiles.spacing = 10
+        root.addArrangedSubview(bottomTiles)
 
         diagnosticsView.translatesAutoresizingMaskIntoConstraints = false
         diagnosticsView.backgroundColor = UIColor(white: 0.10, alpha: 1)
@@ -214,6 +239,12 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
             icon.heightAnchor.constraint(equalToConstant: 42)
         ])
         return button
+    }
+
+    @objc private func openIvideonCamera() {
+        let controller = IvideonFullscreenViewController()
+        controller.modalPresentationStyle = .fullScreen
+        present(controller, animated: true)
     }
 
     @objc private func connectQuasar() {
