@@ -32,6 +32,8 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
     private var editButton: UIButton!
     private let climateTemperatureLabel = UILabel()
     private var draggingDeviceID: String?
+    private var dragStartLocation: CGPoint = .zero
+    private var dragStartCenter: CGPoint = .zero
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -228,6 +230,7 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
             self.qrButton.isHidden = true
             self.renderDeviceButtons()
             self.updateTiles()
+            self.updateClimateTemperature()
             self.updateDiagnosticsOnScreen()
         }
         present(controller, animated: true)
@@ -614,18 +617,25 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         switch gesture.state {
         case .began:
             draggingDeviceID = id
+            dragStartLocation = gesture.location(in: tile.superview)
+            dragStartCenter = tile.center
             tile.layer.zPosition = 30
             tile.transform = CGAffineTransform(scaleX: 1.06, y: 1.06)
             tile.alpha = 0.88
         case .changed:
-            let point = gesture.location(in: deviceListStack)
-            let local = deviceListStack.convert(point, to: tile.superview)
-            tile.center = local
+            let point = gesture.location(in: tile.superview)
+            let dx = point.x - dragStartLocation.x
+            let dy = point.y - dragStartLocation.y
+            tile.transform = CGAffineTransform(translationX: dx, y: dy).scaledBy(x: 1.06, y: 1.06)
         case .ended, .cancelled, .failed:
             tile.transform = .identity
             tile.layer.zPosition = 0
             tile.alpha = 1
-            let point = tile.superview?.convert(tile.center, to: deviceListStack) ?? .zero
+            let finalCenter = CGPoint(
+                x: dragStartCenter.x + gesture.location(in: tile.superview).x - dragStartLocation.x,
+                y: dragStartCenter.y + gesture.location(in: tile.superview).y - dragStartLocation.y
+            )
+            let point = tile.superview?.convert(finalCenter, to: deviceListStack) ?? .zero
             var nearestID: String?
             var nearestDistance = CGFloat.greatestFiniteMagnitude
             for row in deviceListStack.arrangedSubviews {
