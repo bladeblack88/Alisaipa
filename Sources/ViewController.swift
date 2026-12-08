@@ -24,7 +24,11 @@ final class ViewController: UIViewController {
     private let statusLabel = UILabel()
     private let diagnosticsView = UITextView()
     private let hiddenDevicesKey = "MYHOME.HiddenDeviceIDs"
+    private let deviceOrderKey = "MYHOME.DeviceOrder"
     private var hiddenDeviceIDs = Set<String>()
+    private var deviceOrderIDs: [String] = []
+    private var isEditingDevices = false
+    private var longPressBeganInEditMode = false
     private var qrButton: UIButton!
     private var editButton: UIButton!
 
@@ -32,6 +36,7 @@ final class ViewController: UIViewController {
         super.viewDidLoad()
         UIApplication.shared.isIdleTimerDisabled = true
         hiddenDeviceIDs = Set(UserDefaults.standard.stringArray(forKey: hiddenDevicesKey) ?? [])
+        deviceOrderIDs = UserDefaults.standard.stringArray(forKey: deviceOrderKey) ?? []
         buildInterface()
         DiagnosticsLogger.shared.write("=== ЗАПУСК MY HOME === iOS \(UIDevice.current.systemVersion), модель \(UIDevice.current.model)")
         // Если QR-вход уже сохранён в Keychain, автоматически восстанавливаем Quasar-сессию.
@@ -219,6 +224,7 @@ final class ViewController: UIViewController {
                 case .success(let home):
                     DiagnosticsLogger.shared.write("ЭКРАН: подключение успешно, устройств=\(home.devices.count), домов=\(home.households.count)")
                     self.devices = home.devices
+                    self.synchronizeDeviceOrder()
                     self.householdNames = home.households
                     self.scenarios = home.scenarios
                     DiagnosticsLogger.shared.write("СЦЕНАРИИ: получено \(home.scenarios.count), активных \(home.scenarios.filter { $0.isActive }.count)")
@@ -296,8 +302,24 @@ final class ViewController: UIViewController {
         showScenarios(from: sender)
     }
 
+    private var orderedDeviceIndices: [Int] {
+        let positions = Dictionary(uniqueKeysWithValues: deviceOrderIDs.enumerated().map { ($1, $0) })
+        return devices.indices.sorted {
+            (positions[devices[$0].id] ?? Int.max) < (positions[devices[$1].id] ?? Int.max)
+        }
+    }
+
+    private func synchronizeDeviceOrder() {
+        let current = Set(devices.map { $0.id })
+        deviceOrderIDs = deviceOrderIDs.filter { current.contains($0) }
+        for device in devices where !deviceOrderIDs.contains(device.id) {
+            deviceOrderIDs.append(device.id)
+        }
+        UserDefaults.standard.set(deviceOrderIDs, forKey: deviceOrderKey)
+    }
+
     private var visibleDeviceIndices: [Int] {
-        return devices.indices.filter { !hiddenDeviceIDs.contains(devices[$0].id) }
+        return orderedDeviceIndices.filter { isEditingDevices || !hiddenDeviceIDs.contains(devices[$0].id) }
     }
 
     private func renderDeviceButtons() {
@@ -308,7 +330,7 @@ final class ViewController: UIViewController {
         let visible = visibleDeviceIndices
         guard !visible.isEmpty else {
             let empty = UILabel()
-            empty.text = devices.isEmpty ? "Устройства не найдены" : "Все устройства скрыты — откройте «Редактировать»"
+            empty.text = devices.isEmpty ? "Устройства не найдены" : "Нет видимых устройств — нажмите «Редактировать»"
             empty.textColor = .lightGray
             empty.textAlignment = .center
             empty.heightAnchor.constraint(equalToConstant: 70).isActive = true
@@ -396,10 +418,13 @@ final class ViewController: UIViewController {
         name.lineBreakMode = .byTruncatingTail
 
         let state = UILabel()
-        state.text = device.isOn == true ? "● ВКЛЮЧЕНО" : (device.isOn == false ? "○ ВЫКЛЮЧЕНО" : (device.supportsOnOff ? "СОСТОЯНИЕ — ?" : "НЕТ ПЕРЕКЛЮЧАТЕЛЯ"))
-        state.textColor = accent
+        state.text = device.metrics.isEmpty
+            ? (device.isOn == true ? "● ВКЛЮЧЕНО" : (device.isOn == false ? "○ ВЫКЛЮЧЕНО" : (device.supportsOnOff ? "СОСТОЯНИЕ — ?" : "НЕТ ПЕРЕКЛЮЧАТЕЛЯ")))
+            : device.metrics.joined(separator: "  ·  ")
+        state.textColor = device.metrics.isEmpty ? accent : UIColor(red: 0.30, green: 1.0, blue: 0.82, alpha: 1)
         state.font = UIFont.systemFont(ofSize: 9, weight: .bold)
         state.textAlignment = .left
+        state.numberOfLines = 2
         state.tag = 202
 
         let textStack = UIStackView(arrangedSubviews: [name, state])
@@ -423,9 +448,36 @@ final class ViewController: UIViewController {
             stack.topAnchor.constraint(greaterThanOrEqualTo: button.topAnchor, constant: 7),
             stack.bottomAnchor.constraint(lessThanOrEqualTo: button.bottomAnchor, constant: -7)
         ])
+        button.accessibilityIdentifier = device.id
         button.addTarget(self, action: #selector(deviceButtonTapped(_:)), for: .touchUpInside)
-        button.isEnabled = device.supportsOnOff
-        button.alpha = device.supportsOnOff ? 1.0 : 0.78
+        button.alpha = hiddenDeviceIDs.contains(device.id) ? 0.58 : 1.0
+
+        let badge = UIButton(type: .custom)
+        badge.tag = 901
+        badge.setTitle(hiddenDeviceIDs.contains(device.id) ? "+" : "−", for: .normal)
+        badge.setTitleColor(.white, for: .normal)
+        badge.titleLabel?.font = UIFont.systemFont(ofSize: 19, weight: .bold)
+        badge.backgroundColor = hiddenDeviceIDs.contains(device.id)
+            ? UIColor(red: 0.10, green: 0.72, blue: 0.55, alpha: 1)
+            : UIColor(red: 0.88, green: 0.25, blue: 0.30, alpha: 1)
+        badge.layer.cornerRadius = 13
+        badge.isHidden = !isEditingDevices
+        badge.accessibilityIdentifier = device.id
+        badge.addTarget(self, action: #selector(toggleDeviceVisibility(_:)), for: .touchUpInside)
+        badge.translatesAutoresizingMaskIntoConstraints = false
+        button.addSubview(badge)
+        NSLayoutConstraint.activate([
+            badge.widthAnchor.constraint(equalToConstant: 26),
+            badge.heightAnchor.constraint(equalToConstant: 26),
+            badge.topAnchor.constraint(equalTo: button.topAnchor, constant: -7),
+            badge.trailingAnchor.constraint(equalTo: button.trailingAnchor, constant: 7)
+        ])
+
+        let hold = UILongPressGestureRecognizer(target: self, action: #selector(deviceLongPressed(_:)))
+        hold.minimumPressDuration = 0.45
+        hold.cancelsTouchesInView = false
+        button.addGestureRecognizer(hold)
+        if isEditingDevices { startJiggle(button) }
         return button
     }
 
@@ -434,31 +486,82 @@ final class ViewController: UIViewController {
             showMessage(title: "Редактирование", message: "Сначала подключитесь и загрузите устройства.")
             return
         }
-        let sheet = UIAlertController(title: "Видимые устройства", message: "Выберите устройство, которое нужно скрыть или вернуть на панель.", preferredStyle: .actionSheet)
-        for device in devices {
-            let hidden = hiddenDeviceIDs.contains(device.id)
-            let action = UIAlertAction(title: (hidden ? "Показать: " : "Скрыть: ") + device.name, style: .default) { [weak self] _ in
-                guard let self = self else { return }
-                if hidden { self.hiddenDeviceIDs.remove(device.id) }
-                else { self.hiddenDeviceIDs.insert(device.id) }
-                UserDefaults.standard.set(Array(self.hiddenDeviceIDs), forKey: self.hiddenDevicesKey)
-                self.renderDeviceButtons()
-                self.editDevices()
+        isEditingDevices.toggle()
+        editButton.setTitle(isEditingDevices ? "ГОТОВО" : "✎ РЕДАКТИРОВАТЬ", for: .normal)
+        editButton.setTitleColor(isEditingDevices
+            ? UIColor(red: 0.25, green: 1.0, blue: 0.78, alpha: 1)
+            : UIColor(red: 0.55, green: 0.75, blue: 1, alpha: 1), for: .normal)
+        renderDeviceButtons()
+    }
+
+    @objc private func toggleDeviceVisibility(_ sender: UIButton) {
+        guard let id = sender.accessibilityIdentifier else { return }
+        if hiddenDeviceIDs.contains(id) { hiddenDeviceIDs.remove(id) }
+        else { hiddenDeviceIDs.insert(id) }
+        UserDefaults.standard.set(Array(hiddenDeviceIDs), forKey: hiddenDevicesKey)
+        renderDeviceButtons()
+    }
+
+    private func startJiggle(_ view: UIView) {
+        let animation = CAKeyframeAnimation(keyPath: "transform.rotation")
+        animation.values = [-0.035, 0.035, -0.035]
+        animation.duration = 0.18
+        animation.repeatCount = .infinity
+        animation.isAdditive = true
+        view.layer.add(animation, forKey: "myhome.jiggle")
+    }
+
+    private func stopJiggle(_ view: UIView) {
+        view.layer.removeAnimation(forKey: "myhome.jiggle")
+    }
+
+    @objc private func deviceLongPressed(_ gesture: UILongPressGestureRecognizer) {
+        guard let tile = gesture.view as? UIButton,
+              let id = tile.accessibilityIdentifier else { return }
+        switch gesture.state {
+        case .began:
+            longPressBeganInEditMode = isEditingDevices
+            if !isEditingDevices {
+                editDevices()
+            } else {
+                tile.transform = CGAffineTransform(scaleX: 1.06, y: 1.06)
+                tile.layer.zPosition = 20
             }
-            sheet.addAction(action)
+        case .ended, .cancelled, .failed:
+            guard longPressBeganInEditMode else { return }
+            tile.transform = .identity
+            tile.layer.zPosition = 0
+            let point = gesture.location(in: deviceScrollView)
+            var nearestID: String?
+            var nearestDistance = CGFloat.greatestFiniteMagnitude
+            for row in deviceListStack.arrangedSubviews {
+                for candidate in row.subviews.compactMap({ $0 as? UIButton }) {
+                    guard let candidateID = candidate.accessibilityIdentifier, candidateID != id else { continue }
+                    let center = candidate.superview?.convert(candidate.center, to: deviceScrollView) ?? .zero
+                    let distance = hypot(center.x - point.x, center.y - point.y)
+                    if distance < nearestDistance {
+                        nearestDistance = distance
+                        nearestID = candidateID
+                    }
+                }
+            }
+            if let targetID = nearestID, nearestDistance < 150,
+               let from = deviceOrderIDs.firstIndex(of: id),
+               let to = deviceOrderIDs.firstIndex(of: targetID) {
+                let moved = deviceOrderIDs.remove(at: from)
+                deviceOrderIDs.insert(moved, at: to)
+                UserDefaults.standard.set(deviceOrderIDs, forKey: deviceOrderKey)
+                renderDeviceButtons()
+            }
+        default:
+            break
         }
-        sheet.addAction(UIAlertAction(title: "Готово", style: .cancel))
-        if let popover = sheet.popoverPresentationController {
-            popover.sourceView = editButton
-            popover.sourceRect = editButton.bounds
-        }
-        present(sheet, animated: true)
     }
 
     @objc private func deviceButtonTapped(_ sender: UIButton) {
         guard devices.indices.contains(sender.tag) else { return }
         let device = devices[sender.tag]
-        guard device.supportsOnOff else { return }
+        guard device.supportsOnOff, !isEditingDevices else { return }
 
         // Переключаем сразу, без диалога подтверждения.
         let target = device.isOn != true
