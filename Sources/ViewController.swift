@@ -405,7 +405,12 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
     }
 
     private var orderedDeviceIndices: [Int] {
-        let positions = Dictionary(uniqueKeysWithValues: deviceOrderIDs.enumerated().map { ($1, $0) })
+        // Старые настройки могли содержать повторяющиеся ID. Не строим словарь
+        // через Dictionary(uniqueKeysWithValues:), который аварийно завершает приложение при дублях.
+        var positions: [String: Int] = [:]
+        for (index, id) in deviceOrderIDs.enumerated() where positions[id] == nil {
+            positions[id] = index
+        }
         return devices.indices.sorted {
             (positions[devices[$0].id] ?? Int.max) < (positions[devices[$1].id] ?? Int.max)
         }
@@ -413,8 +418,9 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
 
     private func synchronizeDeviceOrder() {
         let current = Set(devices.map { $0.id })
-        deviceOrderIDs = deviceOrderIDs.filter { current.contains($0) }
-        for device in devices where !deviceOrderIDs.contains(device.id) {
+        var seen = Set<String>()
+        deviceOrderIDs = deviceOrderIDs.filter { current.contains($0) && seen.insert($0).inserted }
+        for device in devices where seen.insert(device.id).inserted {
             deviceOrderIDs.append(device.id)
         }
         UserDefaults.standard.set(deviceOrderIDs, forKey: deviceOrderKey)
