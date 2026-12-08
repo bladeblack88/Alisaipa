@@ -400,7 +400,7 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
             return String(format: "%.1f", number)
         }
 
-        let temperature = value(for: ["Температура:", "Temperature:"], suffixes: ["°", "°C", " C"], valid: { $0 > -80 && $0 < 100 })
+        let temperature = value(for: ["Температура:", "Temperature:"], suffixes: ["°C", "°", " C"], valid: { $0 > -80 && $0 < 100 })
         let humidity = value(for: ["Влажность:", "Humidity:"], suffixes: ["%", " %"], valid: { $0 >= 0 && $0 <= 100 })
         climateTemperatureLabel.text = "🌡  " + (temperature.map { $0 + "°" } ?? "--°")
         climateHumidityLabel.text = "💧  " + (humidity.map { $0 + "%" } ?? "--%")
