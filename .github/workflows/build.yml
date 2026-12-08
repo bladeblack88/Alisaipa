@@ -3,7 +3,7 @@ name: Build MY HOME for jailbroken iPad
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, fix/delayed-startup]
     paths:
       - "Sources/**"
       - "Supporting/**"
