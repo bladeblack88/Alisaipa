@@ -22,6 +22,7 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
     private var quasarConnected = false
     private var refreshTimer: Timer?
     private var didStartStartupTasks = false
+    private var isRefreshingDevices = false
     private let statusLabel = UILabel()
     private let diagnosticsView = UITextView()
     private let hiddenDevicesKey = "MYHOME.HiddenDeviceIDs"
@@ -69,7 +70,7 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
             }
             self.refreshDevices()
             self.refreshWeather()
-            self.refreshTimer = Timer.scheduledTimer(withTimeInterval: 10, repeats: true) { [weak self] _ in
+            self.refreshTimer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
                 self?.refreshDevices()
             }
             self.weatherRefreshTimer = Timer.scheduledTimer(withTimeInterval: 10800, repeats: true) { [weak self] _ in
@@ -357,10 +358,13 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
     }
 
     private func refreshDevices() {
+        guard !isRefreshingDevices else { return }
+        isRefreshingDevices = true
         if quasarConnected {
             QuasarAPI.shared.fetchDevices { [weak self] result in
                 DispatchQueue.main.async {
                     guard let self = self else { return }
+                    self.isRefreshingDevices = false
                     switch result {
                     case .success(let devices):
                         QuasarAPI.shared.prepareForActions()
@@ -389,6 +393,7 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         YandexAPI.shared.fetchDevices { [weak self] result in
             DispatchQueue.main.async {
                 guard let self = self else { return }
+                self.isRefreshingDevices = false
                 switch result {
                 case .success(let home):
                     DiagnosticsLogger.shared.write("ЭКРАН: подключение успешно, устройств=\(home.devices.count), домов=\(home.households.count)")
@@ -888,6 +893,26 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         }
     }
 
+    private func updateDeviceButton(_ button: UIButton, device: YandexDevice) {
+        let isOn = device.isOn == true
+        let accent = isOn
+            ? UIColor(red: 0.12, green: 0.98, blue: 0.84, alpha: 1)
+            : UIColor(red: 0.12, green: 0.68, blue: 0.66, alpha: 1)
+        button.backgroundColor = isOn
+            ? UIColor(red: 0.025, green: 0.22, blue: 0.21, alpha: 1)
+            : UIColor(red: 0.045, green: 0.13, blue: 0.15, alpha: 1)
+        button.layer.borderColor = accent.withAlphaComponent(isOn ? 0.95 : 0.55).cgColor
+        button.layer.shadowColor = accent.cgColor
+        button.layer.shadowOpacity = isOn ? 0.48 : 0.22
+        button.layer.shadowRadius = isOn ? 13 : 7
+        (button.viewWithTag(201) as? UILabel)?.textColor = UIColor(red: 0.35, green: 1, blue: 0.86, alpha: 1)
+        let state = button.viewWithTag(202) as? UILabel
+        state?.text = device.metrics.isEmpty
+            ? (device.isOn == true ? "● ВКЛЮЧЕНО" : (device.isOn == false ? "○ ВЫКЛЮЧЕНО" : "СОСТОЯНИЕ — ?"))
+            : device.metrics.joined(separator: "  ·  ")
+        state?.textColor = device.metrics.isEmpty ? accent : UIColor(red: 0.30, green: 1.0, blue: 0.82, alpha: 1)
+    }
+
     @objc private func deviceButtonTapped(_ sender: UIButton) {
         guard devices.indices.contains(sender.tag) else { return }
         let device = devices[sender.tag]
@@ -901,7 +926,7 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
             itemType: device.itemType, isOn: target, supportsOnOff: device.supportsOnOff,
             metrics: device.metrics, isAvailable: device.isAvailable)
         statusLabel.text = target ? "ОТПРАВЛЯЕТСЯ: ВКЛЮЧЕНИЕ…" : "ОТПРАВЛЯЕТСЯ: ВЫКЛЮЧЕНИЕ…"
-        renderDeviceButtons()
+        updateDeviceButton(sender, device: devices[sender.tag])
         updateTiles()
 
         QuasarAPI.shared.setPower(device: device, on: target) { [weak self] result in
@@ -919,7 +944,13 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
                             itemType: current.itemType, isOn: device.isOn, supportsOnOff: current.supportsOnOff,
                             metrics: current.metrics, isAvailable: current.isAvailable)
                     }
-                    self.renderDeviceButtons()
+                    if let button = self.deviceListStack.subviews
+                        .flatMap({ $0.subviews })
+                        .compactMap({ $0 as? UIButton })
+                        .first(where: { $0.accessibilityIdentifier == device.id }),
+                       let restored = self.devices.first(where: { $0.id == device.id }) {
+                        self.updateDeviceButton(button, device: restored)
+                    }
                     self.updateTiles()
                     self.showMessage(title: "Ошибка команды", message: error.localizedDescription)
                 }
