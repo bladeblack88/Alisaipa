@@ -16,7 +16,7 @@ final class ViewController: UIViewController {
     private var devices: [YandexDevice] = []
     private var householdNames: [String] = []
     private var scenarios: [YandexScenario] = []
-    private var connectionOK = false
+    private var connectionOK = false\n    private var quasarConnected = false
     private var refreshTimer: Timer?
     private let statusLabel = UILabel()
     private let diagnosticsView = UITextView()
@@ -72,6 +72,13 @@ final class ViewController: UIViewController {
         statusLabel.textColor = .lightGray
         statusLabel.font = UIFont.systemFont(ofSize: 13, weight: .semibold)
         header.addArrangedSubview(statusLabel)
+
+        let qrButton = UIButton(type: .system)
+        qrButton.setTitle("QR ЯНДЕКС", for: .normal)
+        qrButton.setTitleColor(UIColor(red: 0.48, green: 0.78, blue: 1, alpha: 1), for: .normal)
+        qrButton.titleLabel?.font = UIFont.systemFont(ofSize: 13, weight: .bold)
+        qrButton.addTarget(self, action: #selector(connectQuasar), for: .touchUpInside)
+        header.addArrangedSubview(qrButton)
         root.addArrangedSubview(header)
 
         let grid = UIStackView()
@@ -150,7 +157,49 @@ final class ViewController: UIViewController {
         return button
     }
 
+    @objc private func connectQuasar() {
+        let controller = QuasarQRViewController()
+        controller.modalPresentationStyle = .formSheet
+        controller.onDevicesLoaded = { [weak self] devices in
+            guard let self = self else { return }
+            self.quasarConnected = true
+            self.devices = devices
+            self.connectionOK = true
+            self.statusLabel.text = "QUASAR: OK · УСТР. \(devices.count)"
+            self.statusLabel.textColor = UIColor(red: 0.35, green: 0.85, blue: 0.62, alpha: 1)
+            self.updateTiles()
+            self.updateDiagnosticsOnScreen()
+            let names = devices.map { $0.name }.joined(separator: "\n")
+            self.showMessage(title: "Найдено устройств: \(devices.count)",
+                             message: names.isEmpty ? "Яндекс не вернул устройства в этом доме." : names)
+        }
+        present(controller, animated: true)
+    }
+
     private func refreshDevices() {
+        if quasarConnected {
+            QuasarAPI.shared.fetchDevices { [weak self] result in
+                DispatchQueue.main.async {
+                    guard let self = self else { return }
+                    switch result {
+                    case .success(let devices):
+                        self.devices = devices
+                        self.connectionOK = true
+                        self.statusLabel.text = "QUASAR: OK · УСТР. \(devices.count)"
+                        self.statusLabel.textColor = UIColor(red: 0.35, green: 0.85, blue: 0.62, alpha: 1)
+                        self.updateTiles()
+                        DiagnosticsLogger.shared.write("ЭКРАН QUASAR: устройств=\(devices.count)")
+                        self.updateDiagnosticsOnScreen()
+                    case .failure(let error):
+                        self.statusLabel.text = "QUASAR: ОШИБКА"
+                        self.statusLabel.textColor = UIColor(red: 1, green: 0.30, blue: 0.30, alpha: 1)
+                        DiagnosticsLogger.shared.write("ОШИБКА QUASAR: \(error.localizedDescription)")
+                        self.updateDiagnosticsOnScreen()
+                    }
+                }
+            }
+            return
+        }
         YandexAPI.shared.fetchDevices { [weak self] result in
             DispatchQueue.main.async {
                 guard let self = self else { return }
