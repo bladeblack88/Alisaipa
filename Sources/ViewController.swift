@@ -30,6 +30,8 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
     private var isEditingDevices = false
     private var qrButton: UIButton!
     private var editButton: UIButton!
+    private let climateTemperatureLabel = UILabel()
+    private var draggingDeviceID: String?
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -115,12 +117,12 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         deviceScrollView.translatesAutoresizingMaskIntoConstraints = false
         deviceScrollView.backgroundColor = UIColor(white: 0.08, alpha: 1)
         deviceScrollView.layer.cornerRadius = 14
-        deviceScrollView.alwaysBounceHorizontal = true
-        deviceScrollView.alwaysBounceVertical = false
+        deviceScrollView.alwaysBounceHorizontal = false
+        deviceScrollView.alwaysBounceVertical = true
         deviceScrollView.isScrollEnabled = true
         deviceListStack.axis = .vertical
-        deviceListStack.alignment = .center
-        deviceListStack.distribution = .equalCentering
+        deviceListStack.alignment = .fill
+        deviceListStack.distribution = .fill
         deviceListStack.spacing = 12
         deviceListStack.translatesAutoresizingMaskIntoConstraints = false
         deviceScrollView.addSubview(deviceListStack)
@@ -129,10 +131,34 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
             deviceListStack.trailingAnchor.constraint(equalTo: deviceScrollView.contentLayoutGuide.trailingAnchor, constant: -12),
             deviceListStack.topAnchor.constraint(equalTo: deviceScrollView.contentLayoutGuide.topAnchor, constant: 12),
             deviceListStack.bottomAnchor.constraint(equalTo: deviceScrollView.contentLayoutGuide.bottomAnchor, constant: -12),
-            deviceListStack.heightAnchor.constraint(equalTo: deviceScrollView.frameLayoutGuide.heightAnchor, constant: -24)
+            deviceListStack.widthAnchor.constraint(equalTo: deviceScrollView.frameLayoutGuide.widthAnchor, constant: -24)
         ])
         root.addArrangedSubview(deviceScrollView)
-        deviceScrollView.heightAnchor.constraint(greaterThanOrEqualToConstant: 300).isActive = true
+        deviceScrollView.heightAnchor.constraint(greaterThanOrEqualToConstant: 260).isActive = true
+
+        let climateCard = UIView()
+        climateCard.backgroundColor = UIColor(red: 0.025, green: 0.16, blue: 0.17, alpha: 1)
+        climateCard.layer.cornerRadius = 14
+        climateCard.layer.borderWidth = 1.3
+        climateCard.layer.borderColor = UIColor(red: 0.12, green: 0.98, blue: 0.84, alpha: 0.7).cgColor
+        climateCard.layer.shadowColor = UIColor(red: 0.12, green: 0.98, blue: 0.84, alpha: 1).cgColor
+        climateCard.layer.shadowOpacity = 0.28
+        climateCard.layer.shadowRadius = 8
+        climateCard.layer.shadowOffset = .zero
+        climateTemperatureLabel.text = "🌡  --°"
+        climateTemperatureLabel.textColor = UIColor(red: 0.35, green: 1, blue: 0.86, alpha: 1)
+        climateTemperatureLabel.font = UIFont.systemFont(ofSize: 24, weight: .bold)
+        climateTemperatureLabel.textAlignment = .left
+        climateTemperatureLabel.translatesAutoresizingMaskIntoConstraints = false
+        climateCard.addSubview(climateTemperatureLabel)
+        NSLayoutConstraint.activate([
+            climateCard.heightAnchor.constraint(equalToConstant: 58),
+            climateCard.widthAnchor.constraint(equalToConstant: 150),
+            climateTemperatureLabel.leadingAnchor.constraint(equalTo: climateCard.leadingAnchor, constant: 12),
+            climateTemperatureLabel.trailingAnchor.constraint(equalTo: climateCard.trailingAnchor, constant: -8),
+            climateTemperatureLabel.centerYAnchor.constraint(equalTo: climateCard.centerYAnchor)
+        ])
+        root.addArrangedSubview(climateCard)
 
         diagnosticsView.translatesAutoresizingMaskIntoConstraints = false
         diagnosticsView.backgroundColor = UIColor(white: 0.10, alpha: 1)
@@ -220,8 +246,9 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
                         self.statusLabel.text = "QUASAR: OK · УСТР. \(devices.count)"
                         self.statusLabel.textColor = UIColor(red: 0.35, green: 0.92, blue: 0.68, alpha: 1)
                         self.qrButton.isHidden = true
-                        self.renderDeviceButtons()
+                        if !self.isEditingDevices { self.renderDeviceButtons() }
                         self.updateTiles()
+                        self.updateClimateTemperature()
                         DiagnosticsLogger.shared.write("ЭКРАН QUASAR: устройств=\(devices.count)")
                         self.updateDiagnosticsOnScreen()
                     case .failure(let error):
@@ -250,8 +277,9 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
                     self.statusLabel.text = "ЯНДЕКС: OK · ДОМОВ \(home.households.count) · УСТР. \(home.devices.count)"
                     self.statusLabel.textColor = UIColor(red: 0.35, green: 0.92, blue: 0.68, alpha: 1)
                     self.qrButton.isHidden = false // QR-вход Quasar нужен даже при успешном ответе официального API
-                    self.renderDeviceButtons()
+                    if !self.isEditingDevices { self.renderDeviceButtons() }
                     self.updateTiles()
+                    self.updateClimateTemperature()
                     self.updateDiagnosticsOnScreen()
                 case .failure(let error):
                     DiagnosticsLogger.shared.write("ЭКРАН: ошибка подключения: \(error.localizedDescription)")
@@ -312,6 +340,21 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
     }
 
 
+
+    private func updateClimateTemperature() {
+        let sensor = devices.first { device in
+            device.metrics.contains { $0.lowercased().contains("температура:") }
+        }
+        if let metric = sensor?.metrics.first(where: { $0.lowercased().contains("температура:") }) {
+            let value = metric.replacingOccurrences(of: "Температура:", with: "")
+                .replacingOccurrences(of: "температура:", with: "")
+                .trimmingCharacters(in: .whitespaces)
+            climateTemperatureLabel.text = "🌡  " + value
+        } else {
+            climateTemperatureLabel.text = "🌡  --°"
+        }
+    }
+
     @objc private func scenariosTapped(_ sender: UIButton) {
         guard connectionOK else {
             showMessage(title: "Нет связи", message: "Подключитесь к Яндексу через QR.")
@@ -367,26 +410,30 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         }
 
         // Две горизонтальные ленты: прокрутка идёт влево/вправо, плитки квадратные.
-        let tileSize: CGFloat = 124
-        for rowIndex in 0..<2 {
+        let availableWidth = max(320, view.bounds.width - 56 - 24 - 24)
+        let spacing: CGFloat = 8
+        let tileSize = floor(min(150, (availableWidth - spacing * 4) / 5))
+        let rowCount = Int(ceil(Double(visible.count) / 5.0))
+        for rowIndex in 0..<rowCount {
             let row = UIStackView()
             row.axis = .horizontal
-            row.spacing = 12
+            row.spacing = spacing
             row.alignment = .fill
             row.distribution = .fill
-            var position = rowIndex
-            while position < visible.count {
-                let deviceIndex = visible[position]
-                let tile = makeDeviceButton(devices[deviceIndex], index: deviceIndex)
-                tile.widthAnchor.constraint(equalToConstant: tileSize).isActive = true
-                tile.heightAnchor.constraint(equalToConstant: tileSize).isActive = true
-                row.addArrangedSubview(tile)
-                position += 2
-            }
-            if row.arrangedSubviews.isEmpty {
-                let spacer = UIView()
-                spacer.widthAnchor.constraint(equalToConstant: tileSize).isActive = true
-                row.addArrangedSubview(spacer)
+            row.translatesAutoresizingMaskIntoConstraints = false
+            for column in 0..<5 {
+                let itemPosition = rowIndex * 5 + column
+                if itemPosition < visible.count {
+                    let deviceIndex = visible[itemPosition]
+                    let tile = makeDeviceButton(devices[deviceIndex], index: deviceIndex)
+                    tile.widthAnchor.constraint(equalToConstant: tileSize).isActive = true
+                    tile.heightAnchor.constraint(equalToConstant: tileSize).isActive = true
+                    row.addArrangedSubview(tile)
+                } else {
+                    let spacer = UIView()
+                    spacer.widthAnchor.constraint(equalToConstant: tileSize).isActive = true
+                    row.addArrangedSubview(spacer)
+                }
             }
             row.heightAnchor.constraint(equalToConstant: tileSize).isActive = true
             deviceListStack.addArrangedSubview(row)
@@ -440,14 +487,14 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
 
         let icon = UILabel()
         icon.text = deviceIcon(for: device)
-        icon.font = UIFont.systemFont(ofSize: 30)
+        icon.font = UIFont.systemFont(ofSize: 60)
         icon.textAlignment = .center
         icon.tag = 201
 
         let name = UILabel()
         name.text = device.name
         name.textColor = UIColor(red: 0.90, green: 1.0, blue: 0.98, alpha: 1)
-        name.font = UIFont.systemFont(ofSize: 14, weight: .semibold)
+        name.font = UIFont.systemFont(ofSize: 12, weight: .semibold)
         name.textAlignment = .center
         name.numberOfLines = 2
         name.lineBreakMode = .byTruncatingTail
@@ -457,7 +504,7 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
             ? (device.isOn == true ? "● ВКЛЮЧЕНО" : (device.isOn == false ? "○ ВЫКЛЮЧЕНО" : (device.supportsOnOff ? "СОСТОЯНИЕ — ?" : "НЕТ ПЕРЕКЛЮЧАТЕЛЯ")))
             : device.metrics.joined(separator: "  ·  ")
         state.textColor = device.metrics.isEmpty ? accent : UIColor(red: 0.30, green: 1.0, blue: 0.82, alpha: 1)
-        state.font = UIFont.systemFont(ofSize: 9, weight: .bold)
+        state.font = UIFont.systemFont(ofSize: 8, weight: .bold)
         state.textAlignment = .center
         state.numberOfLines = 2
         state.tag = 202
@@ -508,10 +555,13 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
             badge.trailingAnchor.constraint(equalTo: button.trailingAnchor, constant: 7)
         ])
 
-        let drag = UIPanGestureRecognizer(target: self, action: #selector(deviceDragged(_:)))
-        drag.maximumNumberOfTouches = 1
-        drag.delegate = self
-        button.addGestureRecognizer(drag)
+        let holdToDrag = UILongPressGestureRecognizer(target: self, action: #selector(deviceLongPressed(_:)))
+        holdToDrag.minimumPressDuration = 2.0
+        holdToDrag.allowableMovement = 18
+        holdToDrag.cancelsTouchesInView = false
+        holdToDrag.delegate = self
+        holdToDrag.isEnabled = isEditingDevices
+        button.addGestureRecognizer(holdToDrag)
         if isEditingDevices { startJiggle(button) }
         return button
     }
@@ -528,16 +578,11 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
             ? UIColor(red: 1, green: 0.35, blue: 0.48, alpha: 1)
             : UIColor(red: 0.18, green: 1, blue: 0.82, alpha: 0.9)).cgColor
         renderDeviceButtons()
+        deviceScrollView.isScrollEnabled = true
     }
 
     func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
-        guard isEditingDevices, let pan = gestureRecognizer as? UIPanGestureRecognizer else {
-            return !(gestureRecognizer is UIPanGestureRecognizer)
-        }
-        // Горизонтальные свайпы оставляем прокрутке ленты; вертикальное движение
-        // начинает перетаскивание плитки между двумя рядами.
-        let velocity = pan.velocity(in: deviceScrollView)
-        return abs(velocity.y) > abs(velocity.x) * 0.8
+        return isEditingDevices && gestureRecognizer is UILongPressGestureRecognizer
     }
 
     @objc private func toggleDeviceVisibility(_ sender: UIButton) {
@@ -563,20 +608,23 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         view.layer.removeAnimation(forKey: "myhome.jiggle")
     }
 
-    @objc private func deviceDragged(_ gesture: UIPanGestureRecognizer) {
+    @objc private func deviceLongPressed(_ gesture: UILongPressGestureRecognizer) {
         guard isEditingDevices, let tile = gesture.view as? UIButton,
               let id = tile.accessibilityIdentifier else { return }
         switch gesture.state {
         case .began:
+            draggingDeviceID = id
             tile.layer.zPosition = 30
-            tile.transform = CGAffineTransform(scaleX: 1.04, y: 1.04)
+            tile.transform = CGAffineTransform(scaleX: 1.06, y: 1.06)
+            tile.alpha = 0.88
         case .changed:
-            let translation = gesture.translation(in: tile.superview)
-            tile.center = CGPoint(x: tile.center.x + translation.x, y: tile.center.y + translation.y)
-            gesture.setTranslation(.zero, in: tile.superview)
+            let point = gesture.location(in: deviceListStack)
+            let local = deviceListStack.convert(point, to: tile.superview)
+            tile.center = local
         case .ended, .cancelled, .failed:
             tile.transform = .identity
             tile.layer.zPosition = 0
+            tile.alpha = 1
             let point = tile.superview?.convert(tile.center, to: deviceListStack) ?? .zero
             var nearestID: String?
             var nearestDistance = CGFloat.greatestFiniteMagnitude
@@ -588,13 +636,14 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
                     if distance < nearestDistance { nearestDistance = distance; nearestID = candidateID }
                 }
             }
-            if let targetID = nearestID, nearestDistance < 170,
+            if let targetID = nearestID, nearestDistance < 190,
                let from = deviceOrderIDs.firstIndex(of: id),
                let to = deviceOrderIDs.firstIndex(of: targetID) {
                 let moved = deviceOrderIDs.remove(at: from)
                 deviceOrderIDs.insert(moved, at: to)
                 UserDefaults.standard.set(deviceOrderIDs, forKey: deviceOrderKey)
             }
+            draggingDeviceID = nil
             renderDeviceButtons()
         default: break
         }
