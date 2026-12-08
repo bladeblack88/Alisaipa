@@ -40,6 +40,14 @@ jobs:
           curl_exit = int(os.environ.get("CURL_EXIT", "0") or 0)
           now = datetime.datetime.now(datetime.timezone.utc).isoformat()
           result = {"checked_at": now, "http_status": int(code) if code.isdigit() else None}
+
+          def array_info(data, key):
+              value = data.get(key) if isinstance(data, dict) else None
+              if not isinstance(value, list):
+                  return {"count": None, "item_keys": []}
+              item_keys = sorted({k for item in value[:5] if isinstance(item, dict) for k in item.keys()})
+              return {"count": len(value), "item_keys": item_keys}
+
           if curl_exit:
               result.update(ok=False, state="network_error", message="Не удалось подключиться к API Яндекса (ошибка сети)")
           else:
@@ -49,16 +57,19 @@ jobs:
               except Exception:
                   data = {}
               if code == "200":
-                  devices = data.get("devices")
-                  households = data.get("households")
+                  arrays = {key: array_info(data, key) for key in ("devices", "households", "rooms", "groups", "scenarios")}
                   result.update(
                       ok=True, state="ok",
-                      devices_count=len(devices) if isinstance(devices, list) else None,
-                      households_count=len(households) if isinstance(households, list) else None,
+                      devices_count=arrays["devices"]["count"],
+                      households_count=arrays["households"]["count"],
+                      rooms_count=arrays["rooms"]["count"],
+                      groups_count=arrays["groups"]["count"],
+                      scenarios_count=arrays["scenarios"]["count"],
+                      array_details=arrays,
                       devices_key_present=isinstance(data, dict) and "devices" in data,
                       response_keys=sorted(data.keys()) if isinstance(data, dict) else [],
                       request_id=data.get("request_id") if isinstance(data, dict) else None,
-                      message="API ответил успешно"
+                      message="API ответил успешно; значения полей и имена устройств не публикуются"
                   )
               else:
                   msg = data.get("message") or data.get("error") or "Яндекс вернул ошибку"
