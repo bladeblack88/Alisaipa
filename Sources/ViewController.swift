@@ -490,16 +490,16 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
 
         let icon = UILabel()
         icon.text = deviceIcon(for: device)
-        icon.font = UIFont.systemFont(ofSize: 50)
+        icon.font = UIFont.systemFont(ofSize: 60)
         icon.textAlignment = .center
         icon.tag = 201
 
         let name = UILabel()
         name.text = device.name
         name.textColor = UIColor(red: 0.90, green: 1.0, blue: 0.98, alpha: 1)
-        name.font = UIFont.systemFont(ofSize: 11, weight: .semibold)
+        name.font = UIFont.systemFont(ofSize: 10, weight: .semibold)
         name.textAlignment = .center
-        name.numberOfLines = 2
+        name.numberOfLines = 1
         name.lineBreakMode = .byTruncatingTail
 
         let state = UILabel()
@@ -509,7 +509,7 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         state.textColor = device.metrics.isEmpty ? accent : UIColor(red: 0.30, green: 1.0, blue: 0.82, alpha: 1)
         state.font = UIFont.systemFont(ofSize: 7, weight: .bold)
         state.textAlignment = .center
-        state.numberOfLines = 2
+        state.numberOfLines = 1
         state.tag = 202
 
         let textStack = UIStackView(arrangedSubviews: [name, state])
