@@ -159,13 +159,14 @@ final class QuasarAPI {
                             guard let id = raw["id"] as? String,
                                   let name = raw["name"] as? String else { continue }
                             let type = raw["type"] as? String ?? raw["item_type"] as? String ?? ""
+                            let itemType = raw["item_type"] as? String ?? "device"
                             let capabilities = raw["capabilities"] as? [[String: Any]] ?? []
                             let onOff = capabilities.first {
                                 ($0["type"] as? String) == "devices.capabilities.on_off"
                             }
                             let state = onOff?["state"] as? [String: Any]
                             let value = state?["value"] as? Bool
-                            devices.append(YandexDevice(id: id, name: name, type: type,
+                            devices.append(YandexDevice(id: id, name: name, type: type, itemType: itemType,
                                                         isOn: value, supportsOnOff: onOff != nil))
                         }
                     }
@@ -174,6 +175,33 @@ final class QuasarAPI {
                 } catch {
                     completion(.failure(error))
                 }
+            }
+        }
+    }
+
+
+    func setPower(device: YandexDevice, on: Bool, completion: @escaping (Result<Void, Error>) -> Void) {
+        let path = "/m/user/\(device.itemType)s/\(device.id)/actions"
+        let body: [String: Any] = [
+            "actions": [[
+                "type": "devices.capabilities.on_off",
+                "state": ["instance": "on", "value": on]
+            ]]
+        ]
+        let data = try? JSONSerialization.data(withJSONObject: body, options: [])
+        request("POST", base + path, headers: ["Content-Type": "application/json"], body: data) { result in
+            switch result {
+            case .failure(let error): completion(.failure(error))
+            case .success(let responseData):
+                do {
+                    let object = try JSONSerialization.jsonObject(with: responseData, options: []) as? [String: Any] ?? [:]
+                    guard object["status"] as? String == "ok" else {
+                        completion(.failure(self.error("Яндекс не подтвердил команду устройству.")))
+                        return
+                    }
+                    DiagnosticsLogger.shared.write("QUASAR: команда \(on ? "ВКЛ" : "ВЫКЛ") отправлена устройству \(device.name)")
+                    completion(.success(()))
+                } catch { completion(.failure(error)) }
             }
         }
     }
