@@ -67,8 +67,11 @@ final class QuasarAPI {
                     completion(.failure(self.pendingError()))
                     return
                 }
-                self.postForm("https://passport.yandex.ru/pwl-yandex/api/passport/sessions/get_session",
-                              fields: ["track_id": trackID], headers: self.authHeaders) { sessionResult in
+                let body = "track_id=\(self.escape(trackID))".data(using: .utf8)
+                var headers = self.authHeaders
+                headers["Content-Type"] = "application/x-www-form-urlencoded"
+                self.request("POST", "https://passport.yandex.ru/pwl-yandex/api/passport/sessions/get_session",
+                             headers: headers, body: body) { sessionResult in
                     switch sessionResult {
                     case .failure(let error): completion(.failure(error))
                     case .success:
