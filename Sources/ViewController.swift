@@ -490,14 +490,14 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
 
         let icon = UILabel()
         icon.text = deviceIcon(for: device)
-        icon.font = UIFont.systemFont(ofSize: 60)
+        icon.font = UIFont.systemFont(ofSize: 50)
         icon.textAlignment = .center
         icon.tag = 201
 
         let name = UILabel()
         name.text = device.name
         name.textColor = UIColor(red: 0.90, green: 1.0, blue: 0.98, alpha: 1)
-        name.font = UIFont.systemFont(ofSize: 12, weight: .semibold)
+        name.font = UIFont.systemFont(ofSize: 11, weight: .semibold)
         name.textAlignment = .center
         name.numberOfLines = 2
         name.lineBreakMode = .byTruncatingTail
@@ -507,7 +507,7 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
             ? (device.isOn == true ? "● ВКЛЮЧЕНО" : (device.isOn == false ? "○ ВЫКЛЮЧЕНО" : (device.supportsOnOff ? "СОСТОЯНИЕ — ?" : "НЕТ ПЕРЕКЛЮЧАТЕЛЯ")))
             : device.metrics.joined(separator: "  ·  ")
         state.textColor = device.metrics.isEmpty ? accent : UIColor(red: 0.30, green: 1.0, blue: 0.82, alpha: 1)
-        state.font = UIFont.systemFont(ofSize: 8, weight: .bold)
+        state.font = UIFont.systemFont(ofSize: 7, weight: .bold)
         state.textAlignment = .center
         state.numberOfLines = 2
         state.tag = 202
@@ -586,6 +586,12 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
 
     func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
         return isEditingDevices && gestureRecognizer is UILongPressGestureRecognizer
+    }
+
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        // Кнопки скрытия (+/−) остаются нажимаемыми и не запускают перенос плитки.
+        if touch.view?.tag == 901 { return false }
+        return isEditingDevices
     }
 
     @objc private func toggleDeviceVisibility(_ sender: UIButton) {
