@@ -354,30 +354,38 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
                 ? "Устройства не получены от Яндекса. Проверьте QR-подключение."
                 : (isEditingDevices
                     ? "Нет доступных устройств для редактирования."
-                    : "Все устройства скрыты. Удерживайте любую плитку 7 секунд, чтобы изменить список.")
+                    : "Нет отображаемых устройств. Нажмите кнопку редактирования.")
             empty.textColor = .lightGray
             empty.textAlignment = .center
             empty.heightAnchor.constraint(equalToConstant: 70).isActive = true
             deviceListStack.addArrangedSubview(empty)
             return
         }
-        var position = 0
-        while position < visible.count {
+
+        // Две горизонтальные ленты: прокрутка идёт влево/вправо, плитки квадратные.
+        let tileSize: CGFloat = 108
+        for rowIndex in 0..<2 {
             let row = UIStackView()
             row.axis = .horizontal
             row.spacing = 12
-            row.distribution = .fillEqually
-            let firstIndex = visible[position]
-            row.addArrangedSubview(makeDeviceButton(devices[firstIndex], index: firstIndex))
-            if position + 1 < visible.count {
-                let secondIndex = visible[position + 1]
-                row.addArrangedSubview(makeDeviceButton(devices[secondIndex], index: secondIndex))
-            } else {
-                row.addArrangedSubview(UIView())
+            row.alignment = .fill
+            row.distribution = .fill
+            var position = rowIndex
+            while position < visible.count {
+                let deviceIndex = visible[position]
+                let tile = makeDeviceButton(devices[deviceIndex], index: deviceIndex)
+                tile.widthAnchor.constraint(equalToConstant: tileSize).isActive = true
+                tile.heightAnchor.constraint(equalToConstant: tileSize).isActive = true
+                row.addArrangedSubview(tile)
+                position += 2
             }
-            row.heightAnchor.constraint(equalToConstant: 105).isActive = true
+            if row.arrangedSubviews.isEmpty {
+                let spacer = UIView()
+                spacer.widthAnchor.constraint(equalToConstant: tileSize).isActive = true
+                row.addArrangedSubview(spacer)
+            }
+            row.heightAnchor.constraint(equalToConstant: tileSize).isActive = true
             deviceListStack.addArrangedSubview(row)
-            position += 2
         }
     }
 
@@ -431,13 +439,12 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         icon.font = UIFont.systemFont(ofSize: 30)
         icon.textAlignment = .center
         icon.tag = 201
-        icon.widthAnchor.constraint(equalToConstant: 42).isActive = true
 
         let name = UILabel()
         name.text = device.name
         name.textColor = UIColor(red: 0.90, green: 1.0, blue: 0.98, alpha: 1)
         name.font = UIFont.systemFont(ofSize: 14, weight: .semibold)
-        name.textAlignment = .left
+        name.textAlignment = .center
         name.numberOfLines = 2
         name.lineBreakMode = .byTruncatingTail
 
@@ -447,27 +454,27 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
             : device.metrics.joined(separator: "  ·  ")
         state.textColor = device.metrics.isEmpty ? accent : UIColor(red: 0.30, green: 1.0, blue: 0.82, alpha: 1)
         state.font = UIFont.systemFont(ofSize: 9, weight: .bold)
-        state.textAlignment = .left
+        state.textAlignment = .center
         state.numberOfLines = 2
         state.tag = 202
 
         let textStack = UIStackView(arrangedSubviews: [name, state])
         textStack.axis = .vertical
-        textStack.alignment = .leading
-        textStack.distribution = .equalCentering
+        textStack.alignment = .center
+        textStack.distribution = .fill
         textStack.spacing = 5
 
         let stack = UIStackView(arrangedSubviews: [icon, textStack])
-        stack.axis = .horizontal
-        stack.alignment = .center
+        stack.axis = .vertical
+        stack.alignment = .fill
         stack.distribution = .fill
-        stack.spacing = 8
+        stack.spacing = 5
         stack.isUserInteractionEnabled = false
         stack.translatesAutoresizingMaskIntoConstraints = false
         button.addSubview(stack)
         NSLayoutConstraint.activate([
-            stack.leadingAnchor.constraint(equalTo: button.leadingAnchor, constant: 10),
-            stack.trailingAnchor.constraint(equalTo: button.trailingAnchor, constant: -8),
+            stack.leadingAnchor.constraint(equalTo: button.leadingAnchor, constant: 7),
+            stack.trailingAnchor.constraint(equalTo: button.trailingAnchor, constant: -7),
             stack.centerYAnchor.constraint(equalTo: button.centerYAnchor),
             stack.topAnchor.constraint(greaterThanOrEqualTo: button.topAnchor, constant: 7),
             stack.bottomAnchor.constraint(lessThanOrEqualTo: button.bottomAnchor, constant: -7)
@@ -497,12 +504,9 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
             badge.trailingAnchor.constraint(equalTo: button.trailingAnchor, constant: 7)
         ])
 
-        let hold = UILongPressGestureRecognizer(target: self, action: #selector(deviceLongPressed(_:)))
-        hold.minimumPressDuration = 7.0
-        hold.cancelsTouchesInView = false
-        button.addGestureRecognizer(hold)
         let drag = UIPanGestureRecognizer(target: self, action: #selector(deviceDragged(_:)))
         drag.maximumNumberOfTouches = 1
+        drag.delegate = self
         button.addGestureRecognizer(drag)
         if isEditingDevices { startJiggle(button) }
         return button
