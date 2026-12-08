@@ -1,0 +1,21 @@
+name: MYHome
+options:
+  bundleIdPrefix: com.bladeblack88
+  deploymentTarget:
+    iOS: "12.0"
+targets:
+  MYHome:
+    type: application
+    platform: iOS
+    sources:
+      - path: Sources
+    info:
+      path: Supporting/Info.plist
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.bladeblack88.myhome
+        PRODUCT_NAME: MY HOME
+        SWIFT_VERSION: "5.0"
+        IPHONEOS_DEPLOYMENT_TARGET: "12.0"
+        TARGETED_DEVICE_FAMILY: "2"
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
