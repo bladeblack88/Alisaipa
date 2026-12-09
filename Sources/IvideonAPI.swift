@@ -2,6 +2,7 @@ import UIKit
 import AVFoundation
 import CoreMedia
 import Starscream
+import AudioToolbox
 
 final class IvideonAPI {
     static let shared = IvideonAPI()
@@ -646,6 +647,12 @@ final class IvideonFullscreenViewController: UIViewController, WebSocketDelegate
     private let status = UILabel()
     private var socket: Starscream.WebSocket?
     private let decoder = IvideonMP4Decoder()
+    private let audioDecoder = IvideonAudioTrackDecoder()
+    private let audioRenderer = AVSampleBufferAudioRenderer()
+    private var audioConfigured = false
+    private var audioFirstDecodeTime: UInt64?
+    private var audioSampleCount = 0
+    private var audioPlaybackError = "не инициализирован"
     private var reconnecting = false
     private var stopped = false
     private var nextDecodeTime: UInt64 = 0
@@ -699,7 +706,7 @@ final class IvideonFullscreenViewController: UIViewController, WebSocketDelegate
         let layerReady = videoLayer.isReadyForMoreMediaData ? "готов" : "занят"
         let metalQueue = metalRenderer.map { " · очередь Metal: \($0.pendingFrameCount)" } ?? ""
         let tracks = decoder.trackSummary.isEmpty ? "дорожки не определены" : decoder.trackSummary.joined(separator: " | ")
-        status.text = "\(diagnosticHeadline)\nДорожки MP4: \(tracks)\nПлеер: \(playerEngine.rawValue)\nРежим: \(playbackMode.rawValue)\n\(queueDescription) · слой: \(layerReady)\nПакеты: \(binaryMessageCount) · аудио-пакеты: \(audioFragmentPacketCount) · другие дорожки: \(otherTrackPacketCount) · кадров разобрано: \(parsedSampleCount) · отправлено: \(enqueuedSampleCount) · VT декодировано: \(videoToolboxFrameCount)\(metalQueue)\nИнтервал пакетов: \(Int(lastFragmentGapMs)) мс (макс. \(Int(maxFragmentGapMs)))\nРазбор: \(Int(lastParseDurationMs)) мс (макс. \(Int(maxParseDurationMs))) · ожидание main: \(Int(lastMainQueueDelayMs)) мс (макс. \(Int(maxMainQueueDelayMs)))\nAVSampleBufferDisplayLayer: \(layerState) · ошибка: \(layerError)"
+        status.text = "\(diagnosticHeadline)\nАудио: \(audioConfigured ? audioDecoder.codecName : audioPlaybackError) · сэмплов: \(audioSampleCount) · renderer: \(audioRenderer.status.rawValue)\nДорожки MP4: \(tracks)\nПлеер: \(playerEngine.rawValue)\nРежим: \(playbackMode.rawValue)\n\(queueDescription) · слой: \(layerReady)\nПакеты: \(binaryMessageCount) · аудио-пакеты: \(audioFragmentPacketCount) · другие дорожки: \(otherTrackPacketCount) · кадров разобрано: \(parsedSampleCount) · отправлено: \(enqueuedSampleCount) · VT декодировано: \(videoToolboxFrameCount)\(metalQueue)\nИнтервал пакетов: \(Int(lastFragmentGapMs)) мс (макс. \(Int(maxFragmentGapMs)))\nРазбор: \(Int(lastParseDurationMs)) мс (макс. \(Int(maxParseDurationMs))) · ожидание main: \(Int(lastMainQueueDelayMs)) мс (макс. \(Int(maxMainQueueDelayMs)))\nAVSampleBufferDisplayLayer: \(layerState) · ошибка: \(layerError)"
     }
 
     override func viewDidLoad() {
@@ -865,6 +872,42 @@ final class IvideonFullscreenViewController: UIViewController, WebSocketDelegate
         }
         do {
             try decoder.configure(initSegment: initData)
+            if audioEnabled {
+                do {
+                    try audioDecoder.configure(initSegment: initData)
+                    audioConfigured = true
+                    audioPlaybackError = "ожидание аудиопакетов"
+                    var sharedTimebase: CMTimebase?
+                    let timebaseStatus = CMTimebaseCreateWithSourceClock(
+                        allocator: kCFAllocatorDefault,
+                        sourceClock: CMClockGetHostTimeClock(),
+                        timebaseOut: &sharedTimebase
+                    )
+                    if timebaseStatus == noErr, let timebase = sharedTimebase {
+                        CMTimebaseSetTime(timebase, time: .zero)
+                        CMTimebaseSetRate(timebase, rate: 1.0)
+                        videoLayer.controlTimebase = timebase
+                        audioRenderer.controlTimebase = timebase
+                    } else {
+                        audioPlaybackError = "не удалось создать общую временную шкалу (\\(timebaseStatus))"
+                    }
+                    do {
+                        try AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback, options: [])
+                        try AVAudioSession.sharedInstance().setActive(true)
+                    } catch {
+                        audioPlaybackError = "AVAudioSession: \\(error.localizedDescription)"
+                    }
+                    audioRenderer.flush()
+                    audioFirstDecodeTime = nil
+                    audioSampleCount = 0
+                } catch {
+                    audioConfigured = false
+                    audioPlaybackError = error.localizedDescription
+                }
+            } else {
+                audioConfigured = false
+                audioPlaybackError = "аудио отключено контрольным режимом"
+            }
             if playerEngine.usesVideoToolbox && metalRenderer != nil {
                 guard let format = decoder.formatDescription else {
                     throw NSError(domain: "Ivideon", code: 31,
@@ -895,6 +938,7 @@ final class IvideonFullscreenViewController: UIViewController, WebSocketDelegate
     }
 
     private func handleFragment(_ data: Data) {
+        if audioEnabled { enqueueAudioSamples(from: data) }
         let receivedAt = CACurrentMediaTime()
         if let previous = lastFragmentAt {
             lastFragmentGapMs = (receivedAt - previous) * 1000
@@ -1036,6 +1080,73 @@ final class IvideonFullscreenViewController: UIViewController, WebSocketDelegate
         }
     }
 
+    private func enqueueAudioSamples(from data: Data) {
+        guard audioConfigured, let format = audioDecoder.formatDescription else { return }
+        do {
+            guard let parsed = try audioDecoder.samples(from: data) else { return }
+            let (decodeTime, samples) = parsed
+            if audioFirstDecodeTime == nil { audioFirstDecodeTime = decodeTime }
+            let origin = audioFirstDecodeTime ?? decodeTime
+            var timestamp = decodeTime >= origin ? decodeTime - origin : 0
+            for sample in samples {
+                var block: CMBlockBuffer?
+                let blockStatus = CMBlockBufferCreateWithMemoryBlock(
+                    allocator: kCFAllocatorDefault,
+                    memoryBlock: nil,
+                    blockLength: sample.bytes.count,
+                    blockAllocator: kCFAllocatorDefault,
+                    customBlockSource: nil,
+                    offsetToData: 0,
+                    dataLength: sample.bytes.count,
+                    flags: 0,
+                    blockBufferOut: &block
+                )
+                guard blockStatus == kCMBlockBufferNoErr, let blockBuffer = block else {
+                    throw NSError(domain: "IvideonAudio", code: Int(blockStatus),
+                                  userInfo: [NSLocalizedDescriptionKey: "Не удалось создать аудиобуфер"])
+                }
+                let copyStatus = sample.bytes.withUnsafeBytes { raw -> OSStatus in
+                    guard let base = raw.baseAddress else { return -1 }
+                    return CMBlockBufferReplaceDataBytes(with: base, blockBuffer: blockBuffer,
+                                                         offsetIntoDestination: 0, dataLength: sample.bytes.count)
+                }
+                guard copyStatus == kCMBlockBufferNoErr else {
+                    throw NSError(domain: "IvideonAudio", code: Int(copyStatus),
+                                  userInfo: [NSLocalizedDescriptionKey: "Не удалось скопировать аудиопакет"])
+                }
+                var timing = CMSampleTimingInfo(
+                    duration: CMTime(value: Int64(sample.duration), timescale: audioDecoder.timescale),
+                    presentationTimeStamp: CMTime(value: Int64(bitPattern: timestamp), timescale: audioDecoder.timescale),
+                    decodeTimeStamp: .invalid
+                )
+                var sampleSize = sample.bytes.count
+                var sampleBuffer: CMSampleBuffer?
+                let status = CMSampleBufferCreateReady(
+                    allocator: kCFAllocatorDefault,
+                    dataBuffer: blockBuffer,
+                    formatDescription: format,
+                    sampleCount: 1,
+                    sampleTimingEntryCount: 1,
+                    sampleTimingArray: &timing,
+                    sampleSizeEntryCount: 1,
+                    sampleSizeArray: &sampleSize,
+                    sampleBufferOut: &sampleBuffer
+                )
+                guard status == noErr, let ready = sampleBuffer else {
+                    throw NSError(domain: "IvideonAudio", code: Int(status),
+                                  userInfo: [NSLocalizedDescriptionKey: "Не удалось создать аудиосэмпл"])
+                }
+                audioRenderer.enqueue(ready)
+                audioSampleCount += 1
+                timestamp += UInt64(sample.duration)
+            }
+            audioPlaybackError = "пакеты передаются в AVSampleBufferAudioRenderer"
+        } catch {
+            audioPlaybackError = error.localizedDescription
+            DispatchQueue.main.async { self.updateDiagnostics("Ошибка аудио: \\(error.localizedDescription)") }
+        }
+    }
+
     // Удаляем только целые старые GOP на границе следующего ключевого кадра.
     // Если следующего keyframe ещё нет, очередь временно превышает лимит:
     // произвольные P/B-кадры не выбрасываем, чтобы не ломать H.264 reference chain.
@@ -1083,6 +1194,8 @@ final class IvideonFullscreenViewController: UIViewController, WebSocketDelegate
         videoToolboxDecoder?.finish()
         videoToolboxDecoder = nil
         videoLayer.flush()
+        audioRenderer.flush()
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
         pacedFrames.removeAll(keepingCapacity: false)
         pacedPlaybackActive = false
     }
