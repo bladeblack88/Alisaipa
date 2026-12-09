@@ -50,9 +50,12 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
     override func viewDidLoad() {
         super.viewDidLoad()
         UIApplication.shared.isIdleTimerDisabled = true
+        startupCheckpoint("viewDidLoad: начало")
         hiddenDeviceIDs = Set(UserDefaults.standard.stringArray(forKey: hiddenDevicesKey) ?? [])
         deviceOrderIDs = UserDefaults.standard.stringArray(forKey: deviceOrderKey) ?? []
+        startupCheckpoint("viewDidLoad: настройки прочитаны")
         buildInterface()
+        startupCheckpoint("viewDidLoad: интерфейс построен")
         DiagnosticsLogger.shared.write("=== ЗАПУСК MY HOME === iOS \(UIDevice.current.systemVersion), модель \(UIDevice.current.model)")
         // Сначала показываем интерфейс. Keychain и сетевые запросы запускаем
         // после появления первого кадра, чтобы сбой восстановления сессии
@@ -84,7 +87,13 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
     deinit { refreshTimer?.invalidate(); weatherRefreshTimer?.invalidate() }
     override var prefersStatusBarHidden: Bool { return true }
 
+    private func startupCheckpoint(_ value: String) {
+        UserDefaults.standard.set(value, forKey: "MYHOME.StartupCheckpoint")
+        UserDefaults.standard.synchronize()
+    }
+
     private func buildInterface() {
+        startupCheckpoint("buildInterface: начало")
         view.backgroundColor = UIColor(red: 0.035, green: 0.047, blue: 0.09, alpha: 1)
         let root = UIStackView()
         root.axis = .vertical
@@ -97,6 +106,7 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
             root.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -28),
             root.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -20)
         ])
+        startupCheckpoint("buildInterface: корневой контейнер")
 
         let header = UIStackView()
         header.axis = .horizontal
@@ -142,6 +152,7 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         sectionBar.alignment = .center
         sectionBar.distribution = .equalSpacing
         root.addArrangedSubview(sectionBar)
+        startupCheckpoint("buildInterface: верхняя панель")
 
         deviceScrollView.translatesAutoresizingMaskIntoConstraints = false
         deviceScrollView.backgroundColor = UIColor(white: 0.08, alpha: 1)
@@ -164,6 +175,7 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         ])
         root.addArrangedSubview(deviceScrollView)
         deviceScrollView.heightAnchor.constraint(greaterThanOrEqualToConstant: 260).isActive = true
+        startupCheckpoint("buildInterface: список устройств")
 
         let climateCard = UIView()
         climateCard.backgroundColor = UIColor(red: 0.025, green: 0.16, blue: 0.17, alpha: 1)
@@ -199,6 +211,7 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
             climateValues.topAnchor.constraint(equalTo: climateCard.topAnchor, constant: 4),
             climateValues.bottomAnchor.constraint(equalTo: climateCard.bottomAnchor, constant: -4)
         ])
+        startupCheckpoint("buildInterface: карточка климата")
         let weatherCard = UIView()
         weatherCard.backgroundColor = UIColor(red: 0.035, green: 0.12, blue: 0.20, alpha: 1)
         weatherCard.layer.cornerRadius = 16
@@ -283,6 +296,7 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         climateWeatherStack.distribution = .fill
         climateWeatherStack.spacing = 4
         root.addArrangedSubview(climateWeatherStack)
+        startupCheckpoint("buildInterface: карточка погоды")
 
         cameraButton = UIButton(type: .custom)
         cameraButton.backgroundColor = UIColor(red: 0.035, green: 0.12, blue: 0.20, alpha: 1)
@@ -300,6 +314,7 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         cameraButton.widthAnchor.constraint(equalTo: root.widthAnchor, multiplier: 0.5).isActive = true
         cameraButton.addTarget(self, action: #selector(openIvideonCamera), for: .touchUpInside)
         root.addArrangedSubview(cameraButton)
+        startupCheckpoint("buildInterface: кнопка камеры")
 
         diagnosticsView.translatesAutoresizingMaskIntoConstraints = false
         diagnosticsView.backgroundColor = UIColor(white: 0.10, alpha: 1)
@@ -312,6 +327,7 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         root.addArrangedSubview(diagnosticsView)
         diagnosticsView.heightAnchor.constraint(equalToConstant: 0).isActive = true
         updateDiagnosticsOnScreen()
+        startupCheckpoint("buildInterface: диагностика добавлена")
     }
 
     private func makeButton(symbol: String, title: String, detail: String, index: Int) -> UIButton {
