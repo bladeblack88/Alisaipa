@@ -6,9 +6,10 @@ final class IvideonTestViewController: UIViewController {
     private let detailsLabel = UILabel()
     private let checkButton = UIButton(type: .system)
     private let playbackModes: [(String, IvideonPlaybackMode)] = [
-        ("ТЕСТ 1 · ТЕКУЩЕЕ ВОСПРОИЗВЕДЕНИЕ", .original),
-        ("ТЕСТ 2 · ПЛАВНАЯ ШКАЛА ВРЕМЕНИ", .rebased),
-        ("ТЕСТ 3 · ПОКАЗЫВАТЬ СРАЗУ", .immediate)
+        ("ТЕСТ 1 · МЕТКИ ВРЕМЕНИ, БЕЗ БУФЕРА", .original),
+        ("ТЕСТ 2 · НОВАЯ ШКАЛА ВРЕМЕНИ", .rebased),
+        ("ТЕСТ 3 · ПОКАЗЫВАТЬ СРАЗУ", .immediate),
+        ("ТЕСТ 4 · БУФЕР 4 С + ПОДАЧА ПО КАДРУ", .paced)
     ]
     private let codecButtons: [(String, String)] = [
         ("H.264", "h264"),
