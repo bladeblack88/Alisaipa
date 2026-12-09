@@ -15,7 +15,8 @@ final class StartupDiagnosticViewController: UIViewController {
         titleLabel.textAlignment = .center
         titleLabel.numberOfLines = 0
 
-        detailLabel.text = "Базовый экран запущен. Основной интерфейс пока не загружен.\n\niOS: \(UIDevice.current.systemVersion)\nУстройство: \(UIDevice.current.model)"
+        let previousStage = UserDefaults.standard.string(forKey: "MYHOME.StartupCheckpoint") ?? "Предыдущая попытка не записала этап."
+        detailLabel.text = "Базовый экран запущен. Основной интерфейс пока не загружен.\n\nПоследний этап основной загрузки: \(previousStage)\n\niOS: \(UIDevice.current.systemVersion)\nУстройство: \(UIDevice.current.model)"
         detailLabel.textColor = .lightGray
         detailLabel.font = UIFont.systemFont(ofSize: 17)
         detailLabel.textAlignment = .center
@@ -47,6 +48,8 @@ final class StartupDiagnosticViewController: UIViewController {
         let button = launchButton
         button.isEnabled = false
         button.setTitle("ЗАГРУЗКА ОСНОВНОГО ЭКРАНА…", for: .normal)
+        UserDefaults.standard.set("Переход к ViewController", forKey: "MYHOME.StartupCheckpoint")
+        UserDefaults.standard.synchronize()
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
             let controller = ViewController()
             let navigationWindow = self.view.window
