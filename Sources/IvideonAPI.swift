@@ -482,14 +482,29 @@ enum IvideonPlaybackMode: String, CaseIterable {
     }
 }
 
+enum IvideonPlayerEngine: String {
+    case sampleBufferPaced = "Apple SampleBuffer · плавная подача"
+    case sampleBufferImmediate = "Apple SampleBuffer · без ожидания"
+    case videoToolboxMetal = "VideoToolbox + Metal"
+    case videoToolboxMetalLatest = "VideoToolbox + Metal · только свежий кадр"
+
+    var usesVideoToolbox: Bool {
+        self == .videoToolboxMetal || self == .videoToolboxMetalLatest
+    }
+    var latestOnly: Bool { self == .videoToolboxMetalLatest }
+}
+
 final class IvideonFullscreenViewController: UIViewController, WebSocketDelegate {
     private let preferredVideoCodec: String
     private let playbackMode: IvideonPlaybackMode
+    private let playerEngine: IvideonPlayerEngine
     private let compactMode: Bool
 
-    init(videoCodec: String = "h264", playbackMode: IvideonPlaybackMode = .original, compactMode: Bool = false) {
+    init(videoCodec: String = "h264", playbackMode: IvideonPlaybackMode = .original,
+         playerEngine: IvideonPlayerEngine = .sampleBufferPaced, compactMode: Bool = false) {
         self.preferredVideoCodec = videoCodec
         self.playbackMode = playbackMode
+        self.playerEngine = playerEngine
         self.compactMode = compactMode
         super.init(nibName: nil, bundle: nil)
     }
@@ -497,10 +512,14 @@ final class IvideonFullscreenViewController: UIViewController, WebSocketDelegate
     required init?(coder: NSCoder) {
         self.preferredVideoCodec = "h264"
         self.playbackMode = .original
+        self.playerEngine = .sampleBufferPaced
         self.compactMode = false
         super.init(coder: coder)
     }
     private let videoLayer = AVSampleBufferDisplayLayer()
+    private var metalRenderer: IvideonMetalRenderer?
+    private var videoToolboxDecoder: IvideonVideoToolboxDecoder?
+    private var videoToolboxFrameCount = 0
     private let status = UILabel()
     private var socket: Starscream.WebSocket?
     private let decoder = IvideonMP4Decoder()
@@ -547,9 +566,9 @@ final class IvideonFullscreenViewController: UIViewController, WebSocketDelegate
         @unknown default: layerState = "unknown"
         }
         let layerError = videoLayer.error.map { $0.localizedDescription } ?? "нет"
-        let queueDescription = playbackMode.isPaced ? "Очередь приложения: \(pacedFrames.count)" : "Очередь приложения: отключена"
+        let queueDescription = playbackMode.isPaced && !playerEngine.usesVideoToolbox ? "Очередь приложения: \(pacedFrames.count)" : "Очередь приложения: отключена"
         let layerReady = videoLayer.isReadyForMoreMediaData ? "готов" : "занят"
-        status.text = "\(diagnosticHeadline)\nРежим: \(playbackMode.rawValue)\n\(queueDescription) · слой: \(layerReady)\nПакеты: \(binaryMessageCount) · кадров разобрано: \(parsedSampleCount) · отправлено: \(enqueuedSampleCount)\nИнтервал пакетов: \(Int(lastFragmentGapMs)) мс (макс. \(Int(maxFragmentGapMs)))\nРазбор: \(Int(lastParseDurationMs)) мс (макс. \(Int(maxParseDurationMs))) · ожидание main: \(Int(lastMainQueueDelayMs)) мс (макс. \(Int(maxMainQueueDelayMs)))\nAVSampleBufferDisplayLayer: \(layerState) · ошибка: \(layerError)"
+        status.text = "\(diagnosticHeadline)\nПлеер: \(playerEngine.rawValue)\nРежим: \(playbackMode.rawValue)\n\(queueDescription) · слой: \(layerReady)\nПакеты: \(binaryMessageCount) · кадров разобрано: \(parsedSampleCount) · отправлено: \(enqueuedSampleCount) · VT декодировано: \(videoToolboxFrameCount)\nИнтервал пакетов: \(Int(lastFragmentGapMs)) мс (макс. \(Int(maxFragmentGapMs)))\nРазбор: \(Int(lastParseDurationMs)) мс (макс. \(Int(maxParseDurationMs))) · ожидание main: \(Int(lastMainQueueDelayMs)) мс (макс. \(Int(maxMainQueueDelayMs)))\nAVSampleBufferDisplayLayer: \(layerState) · ошибка: \(layerError)"
     }
 
     override func viewDidLoad() {
@@ -559,6 +578,17 @@ final class IvideonFullscreenViewController: UIViewController, WebSocketDelegate
         videoLayer.videoGravity = .resizeAspectFill
         videoLayer.backgroundColor = UIColor.black.cgColor
         view.layer.addSublayer(videoLayer)
+        if playerEngine.usesVideoToolbox {
+            videoLayer.isHidden = true
+            do {
+                let renderer = try IvideonMetalRenderer(frame: view.bounds, latestOnly: playerEngine.latestOnly)
+                renderer.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+                view.insertSubview(renderer, at: 0)
+                metalRenderer = renderer
+            } catch {
+                diagnosticHeadline = "Metal renderer: \(error.localizedDescription)"
+            }
+        }
 
         if !compactMode {
             status.text = "Подключение к Ivideon…"
@@ -595,6 +625,7 @@ final class IvideonFullscreenViewController: UIViewController, WebSocketDelegate
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         videoLayer.frame = view.bounds
+        metalRenderer?.frame = view.bounds
     }
 
     override func viewDidAppear(_ animated: Bool) {
@@ -702,11 +733,23 @@ final class IvideonFullscreenViewController: UIViewController, WebSocketDelegate
         }
         do {
             try decoder.configure(initSegment: initData)
+            if playerEngine.usesVideoToolbox {
+                guard let format = decoder.formatDescription else {
+                    throw NSError(domain: "Ivideon", code: 31,
+                                  userInfo: [NSLocalizedDescriptionKey: "Нет H.264 format description для VideoToolbox"])
+                }
+                videoToolboxDecoder = try IvideonVideoToolboxDecoder(formatDescription: format) { [weak self] pixelBuffer, _ in
+                    guard let self = self else { return }
+                    self.metalRenderer?.display(pixelBuffer)
+                    DispatchQueue.main.async { self.videoToolboxFrameCount += 1 }
+                }
+            }
             configured = true
             nextDecodeTime = 0
             firstDecodeTime = nil
             DispatchQueue.main.async {
                 self.videoLayer.flush()
+                self.videoToolboxFrameCount = 0
                 self.pacedFrames.removeAll(keepingCapacity: true)
                 self.pacedPlaybackActive = false
                 let description = self.playbackMode.isPaced
@@ -809,6 +852,17 @@ final class IvideonFullscreenViewController: UIViewController, WebSocketDelegate
             nextDecodeTime = timestamp
             lastParseDurationMs = (CACurrentMediaTime() - parseStartedAt) * 1000
             maxParseDurationMs = max(maxParseDurationMs, lastParseDurationMs)
+            if self.playerEngine.usesVideoToolbox {
+                for (frame, _) in readySamples {
+                    self.videoToolboxDecoder?.decode(frame)
+                }
+                DispatchQueue.main.async {
+                    self.updateDiagnostics(self.playerEngine.latestOnly
+                        ? "VideoToolbox декодирует · Metal показывает самый свежий кадр"
+                        : "VideoToolbox декодирует · Metal выводит каждый готовый кадр")
+                }
+                return
+            }
             let mainQueueScheduledAt = CACurrentMediaTime()
 
             DispatchQueue.main.async {
@@ -874,6 +928,8 @@ final class IvideonFullscreenViewController: UIViewController, WebSocketDelegate
         diagnosticsTimer = nil
         socket?.disconnect()
         socket = nil
+        videoToolboxDecoder?.finish()
+        videoToolboxDecoder = nil
         videoLayer.flush()
         pacedFrames.removeAll(keepingCapacity: false)
         pacedPlaybackActive = false
