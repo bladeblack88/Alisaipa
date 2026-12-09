@@ -16,7 +16,6 @@ permissions:
 
 jobs:
   build:
-    # Try the newer hosted macOS pool after repeated macos-14 allocation failures.
     runs-on: macos-26
     timeout-minutes: 45
     steps:
@@ -37,12 +36,13 @@ jobs:
             -archivePath build/IvideonTest.xcarchive \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO archive
 
-      - name: Embed Ivideon API key from Actions secret
+      - name: Embed Ivideon API key and unique build number
         env:
           IVIDEON_API_KEY: ${{ secrets.IVIDEON_API_KEY }}
         run: |
           set -euo pipefail
           APP="build/IvideonTest.xcarchive/Products/Applications/Ivideon Test.app"
+          /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $GITHUB_RUN_NUMBER" "$APP/Info.plist"
           if [ -n "${IVIDEON_API_KEY:-}" ]; then
             /usr/libexec/PlistBuddy -c "Add :IvideonAPIKey string $IVIDEON_API_KEY" "$APP/Info.plist"
             echo "Ivideon API key embedded."
@@ -84,7 +84,7 @@ jobs:
           body: |
             Отдельная тестовая IPA для сравнения одного и того же Apple SampleBuffer 0,90× без лимита очереди: запрос аудиодорожки включён или отключён. Звук не воспроизводится; проверяется влияние аудиопотока на задержки видео.
             Для установки требуется AppSync Unified. Минимальная версия iOS: 12.0. Тестовая ветка: test/audio-isolation.
-            API key передаётся через GitHub Actions secret IVIDEON_API_KEY.
+            Стабильная ссылка на актуальную IPA: https://github.com/bladeblack88/Alisaipa/releases/latest/download/IvideonTest.ipa
           files: build/IvideonTest.ipa
           overwrite_files: true
-          make_latest: false
+          make_latest: true
