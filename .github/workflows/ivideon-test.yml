@@ -8,6 +8,7 @@ on:
     paths:
       - "Sources/IvideonTest/**"
       - "Sources/IvideonAPI.swift"
+      - "Sources/IvideonAudioDecoder.swift"
       - "project.yml"
       - ".github/workflows/ivideon-test.yml"
 
