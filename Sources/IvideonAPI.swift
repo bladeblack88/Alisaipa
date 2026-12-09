@@ -268,16 +268,38 @@ private final class IvideonMP4Decoder {
               let mdat = top.first(where: { $0.type == "mdat" }) else {
             throw failure("Фрагмент не содержит moof/mdat")
         }
+
+        // A single moof may contain several traf boxes (for example, audio + video).
+        // Select the video traf by track ID instead of assuming the first traf is video.
         let trafs = boxes(in: fragment, range: moof.payload..<moof.end)
-        guard let traf = trafs.first(where: { $0.type == "traf" }) else { throw failure("Нет traf") }
+            .filter { $0.type == "traf" }
+        guard let traf = trafs.first(where: { candidate in
+            guard let tfhd = boxes(in: fragment, range: candidate.payload..<candidate.end)
+                .first(where: { $0.type == "tfhd" }) else { return false }
+            return uint32(fragment, tfhd.payload + 4) == trackID
+        }) else {
+            return nil
+        }
+
         let children = boxes(in: fragment, range: traf.payload..<traf.end)
         guard let tfhd = children.first(where: { $0.type == "tfhd" }),
               let fragmentTrackID = uint32(fragment, tfhd.payload + 4),
               let tfdt = children.first(where: { $0.type == "tfdt" }),
               let trun = children.first(where: { $0.type == "trun" }) else {
-            throw failure("Нет tfhd/tfdt/trun")
+            throw failure("В видеодорожке нет tfhd/tfdt/trun")
         }
-        if fragmentTrackID != trackID { return nil } // Ignore audio track fragments.
+        guard fragmentTrackID == trackID else { return nil }
+
+        let tfhdFlags = (UInt32(byte(fragment, tfhd.payload + 1)) << 16) |
+                        (UInt32(byte(fragment, tfhd.payload + 2)) << 8) |
+                        UInt32(byte(fragment, tfhd.payload + 3))
+        var tfhdCursor = tfhd.payload + 8
+        var explicitBaseOffset: UInt64?
+        if tfhdFlags & 0x000001 != 0 {
+            explicitBaseOffset = uint64(fragment, tfhdCursor)
+            tfhdCursor += 8
+        }
+
         let version = byte(fragment, tfdt.payload)
         let decodeTime: UInt64
         if version == 1 {
@@ -287,6 +309,7 @@ private final class IvideonMP4Decoder {
             guard let value = uint32(fragment, tfdt.payload + 4) else { throw failure("Некорректный tfdt") }
             decodeTime = UInt64(value)
         }
+
         let trunVersion = byte(fragment, trun.payload)
         let flags = (UInt32(byte(fragment, trun.payload + 1)) << 16) |
                     (UInt32(byte(fragment, trun.payload + 2)) << 8) |
@@ -294,14 +317,27 @@ private final class IvideonMP4Decoder {
         guard let count = uint32(fragment, trun.payload + 4), count > 0, count < 10000 else {
             throw failure("Некорректный sample_count")
         }
+
         var cursor = trun.payload + 8
-        if flags & 0x000001 != 0 { cursor += 4 }
+        var dataOffset: Int32?
+        if flags & 0x000001 != 0 {
+            guard let rawOffset = uint32(fragment, cursor) else { throw failure("Обрезан data_offset") }
+            dataOffset = Int32(bitPattern: rawOffset)
+            cursor += 4
+        }
         var firstFlags: UInt32?
         if flags & 0x000004 != 0 {
             firstFlags = uint32(fragment, cursor)
             cursor += 4
         }
-        var samples: [VideoSample] = []
+
+        struct SampleInfo {
+            let size: Int
+            let duration: UInt32
+            let compositionOffset: Int64
+            let isSync: Bool
+        }
+        var sampleInfos: [SampleInfo] = []
         var totalSize = 0
         for index in 0..<Int(count) {
             var duration: UInt32 = 3000
@@ -310,47 +346,75 @@ private final class IvideonMP4Decoder {
             var composition: Int64 = 0
             if flags & 0x000100 != 0 {
                 guard let value = uint32(fragment, cursor) else { throw failure("Обрезан sample_duration") }
-                duration = value; cursor += 4
+                duration = value
+                cursor += 4
             }
             if flags & 0x000200 != 0 {
                 guard let value = uint32(fragment, cursor) else { throw failure("Обрезан sample_size") }
-                size = value; cursor += 4
-            } else { throw failure("В trun отсутствует sample_size") }
+                size = value
+                cursor += 4
+            } else {
+                throw failure("В trun отсутствует sample_size")
+            }
             if flags & 0x000400 != 0 {
                 guard let value = uint32(fragment, cursor) else { throw failure("Обрезан sample_flags") }
-                sampleFlags = value; cursor += 4
+                sampleFlags = value
+                cursor += 4
             }
             if flags & 0x000800 != 0 {
                 guard let value = uint32(fragment, cursor) else { throw failure("Обрезан composition_time_offset") }
                 composition = trunVersion == 1 ? Int64(Int32(bitPattern: value)) : Int64(value)
                 cursor += 4
             }
-            if size == 0 || size > 8 * 1024 * 1024 { throw failure("Недопустимый размер видеокадра") }
+            guard size > 0, size <= 8 * 1024 * 1024 else {
+                throw failure("Недопустимый размер видеокадра")
+            }
             totalSize += Int(size)
-            samples.append(VideoSample(bytes: Data(), duration: duration, compositionOffset: composition,
-                                       isSync: (sampleFlags & 0x00010000) == 0))
-            if index == 0 && firstFlags == nil { firstFlags = sampleFlags }
+            sampleInfos.append(SampleInfo(size: Int(size), duration: duration,
+                                          compositionOffset: composition,
+                                          isSync: (sampleFlags & 0x00010000) == 0))
         }
-        let payloadStart = mdat.payload
-        guard payloadStart + totalSize <= mdat.end else { throw failure("Размеры sample не помещаются в mdat") }
-        if payloadStart + totalSize != mdat.end { throw failure("Размеры sample не совпадают с mdat") }
-        var position = payloadStart
+
+        // In multi-track fragments the video payload may not begin at mdat.payload.
+        // Honour trun.data_offset (relative to the tfhd base); only use the old
+        // mdat-start fallback for a genuinely single-track fragment.
+        let baseOffset: UInt64
+        if let explicitBaseOffset = explicitBaseOffset {
+            baseOffset = explicitBaseOffset
+        } else if tfhdFlags & 0x020000 != 0 {
+            baseOffset = UInt64(moof.start)
+        } else if trafs.count == 1 {
+            baseOffset = UInt64(mdat.payload)
+        } else {
+            throw failure("Несколько дорожек MP4, но нет data_offset/default-base-is-moof")
+        }
+
+        let payloadStart64: Int64
+        if let dataOffset = dataOffset {
+            let base = Int64(bitPattern: baseOffset)
+            let (sum, overflow) = base.addingReportingOverflow(Int64(dataOffset))
+            guard !overflow, sum >= 0 else { throw failure("Некорректный адрес видеоданных") }
+            payloadStart64 = sum
+        } else if trafs.count == 1 {
+            payloadStart64 = Int64(mdat.payload)
+        } else {
+            throw failure("Видеодорожка нескольких дорожек не содержит data_offset")
+        }
+        guard payloadStart64 >= Int64(mdat.payload),
+              payloadStart64 <= Int64(mdat.end),
+              Int64(totalSize) <= Int64(mdat.end) - payloadStart64 else {
+            throw failure("Видеоданные по data_offset выходят за пределы mdat")
+        }
+
+        var position = Int(payloadStart64)
         var result: [VideoSample] = []
-        cursor = trun.payload + 8
-        if flags & 1 != 0 { cursor += 4 }
-        if flags & 4 != 0 { cursor += 4 }
-        for sample in samples {
-            if flags & 0x100 != 0 { cursor += 4 }
-            guard let sampleSize = uint32(fragment, cursor) else { throw failure("Некорректный sample size") }
-            cursor += 4
-            if flags & 0x400 != 0 { cursor += 4 }
-            if flags & 0x800 != 0 { cursor += 4 }
-            let end = position + Int(sampleSize)
+        for info in sampleInfos {
+            let end = position + info.size
             let raw = fragment.subdata(in: position..<end)
             position = end
             let avcc = try normalizeH264Sample(raw)
-            result.append(VideoSample(bytes: avcc, duration: sample.duration,
-                                      compositionOffset: sample.compositionOffset, isSync: sample.isSync))
+            result.append(VideoSample(bytes: avcc, duration: info.duration,
+                                      compositionOffset: info.compositionOffset, isSync: info.isSync))
         }
         return (decodeTime, result)
     }
