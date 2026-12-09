@@ -14,18 +14,18 @@ final class IvideonTestViewController: UIViewController {
         super.viewDidLoad()
         view.backgroundColor = UIColor(red: 0.035, green: 0.055, blue: 0.10, alpha: 1)
 
-        titleLabel.text = "IVIDEON · ТЕСТ АУДИОДОРОЖКИ"
+        titleLabel.text = "IVIDEON · АНАЛИЗ АУДИОДОРОЖКИ"
         titleLabel.textColor = .white
         titleLabel.font = .systemFont(ofSize: 25, weight: .bold)
         titleLabel.textAlignment = .center
         titleLabel.adjustsFontSizeToFitWidth = true
 
-        versionLabel.text = "НОВАЯ СБОРКА · AUDIO A/B · BUILD 2"
+        versionLabel.text = "ЭТАП 1 · MP4 TRACK INSPECTOR"
         versionLabel.textColor = UIColor(red: 0.45, green: 0.95, blue: 0.70, alpha: 1)
         versionLabel.font = .systemFont(ofSize: 13, weight: .heavy)
         versionLabel.textAlignment = .center
 
-        statusLabel.text = "Сравни два одинаковых видеорежима 0,90× без лимита очереди. Отличается только запрос аудиодорожки у сервера. Звук в этом тесте не воспроизводится — проверяем, влияет ли сама аудиодорожка на паузы видео. Каждый режим проверь 1–2 минуты."
+        statusLabel.text = "Эта промежуточная сборка определяет дорожки внутри MP4 init-сегмента и считает пакеты аудиодорожки. Звук пока не воспроизводится: сначала нужно подтвердить реальный кодек, ID дорожки и временную шкалу. Запусти режим 1 и пришли скрин диагностического экрана после подключения."
         statusLabel.textColor = UIColor(white: 0.85, alpha: 1)
         statusLabel.font = .systemFont(ofSize: 14, weight: .medium)
         statusLabel.textAlignment = .center
