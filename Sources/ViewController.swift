@@ -143,7 +143,7 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         let sectionBar = UIStackView(arrangedSubviews: [sectionSpacer, editButton])
         sectionBar.axis = .horizontal
         sectionBar.alignment = .center
-        sectionBar.distribution = .fill
+        sectionBar.distribution = .equalSpacing
         root.addArrangedSubview(sectionBar)
         startupCheckpoint("buildInterface: верхняя панель")
 
@@ -347,12 +347,11 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
             liveLabel.topAnchor.constraint(equalTo: cameraButton.topAnchor, constant: 8)
         ])
 
-        climateWeatherStack.widthAnchor.constraint(equalTo: cameraButton.widthAnchor, multiplier: 0.62).isActive = true
 
         let bottomDashboardRow = UIStackView(arrangedSubviews: [climateWeatherStack, cameraButton])
         bottomDashboardRow.axis = .horizontal
         bottomDashboardRow.alignment = .bottom
-        bottomDashboardRow.distribution = .fill
+        bottomDashboardRow.distribution = .fillEqually
         bottomDashboardRow.spacing = 10
         root.addArrangedSubview(bottomDashboardRow)
         startupCheckpoint("buildInterface: погода и встроенная камера добавлены")
