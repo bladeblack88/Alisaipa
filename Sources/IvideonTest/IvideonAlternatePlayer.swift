@@ -101,6 +101,12 @@ final class IvideonMetalRenderer: UIView, MTKViewDelegate {
         metalView.frame = bounds
     }
 
+    var pendingFrameCount: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return pendingPixelBuffers.count
+    }
+
     func display(_ pixelBuffer: CVPixelBuffer) {
         lock.lock()
         if latestOnly {
