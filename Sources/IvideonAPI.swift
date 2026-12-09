@@ -579,14 +579,15 @@ final class IvideonFullscreenViewController: UIViewController, WebSocketDelegate
         videoLayer.backgroundColor = UIColor.black.cgColor
         view.layer.addSublayer(videoLayer)
         if playerEngine.usesVideoToolbox {
-            videoLayer.isHidden = true
             do {
                 let renderer = try IvideonMetalRenderer(frame: view.bounds, latestOnly: playerEngine.latestOnly)
                 renderer.autoresizingMask = [.flexibleWidth, .flexibleHeight]
                 view.insertSubview(renderer, at: 0)
                 metalRenderer = renderer
+                videoLayer.isHidden = true
             } catch {
-                diagnosticHeadline = "Metal renderer: \(error.localizedDescription)"
+                videoLayer.isHidden = false
+                diagnosticHeadline = "Metal недоступен, включён Apple SampleBuffer: \(error.localizedDescription)"
             }
         }
 
@@ -733,7 +734,7 @@ final class IvideonFullscreenViewController: UIViewController, WebSocketDelegate
         }
         do {
             try decoder.configure(initSegment: initData)
-            if playerEngine.usesVideoToolbox {
+            if playerEngine.usesVideoToolbox && metalRenderer != nil {
                 guard let format = decoder.formatDescription else {
                     throw NSError(domain: "Ivideon", code: 31,
                                   userInfo: [NSLocalizedDescriptionKey: "Нет H.264 format description для VideoToolbox"])
@@ -852,7 +853,7 @@ final class IvideonFullscreenViewController: UIViewController, WebSocketDelegate
             nextDecodeTime = timestamp
             lastParseDurationMs = (CACurrentMediaTime() - parseStartedAt) * 1000
             maxParseDurationMs = max(maxParseDurationMs, lastParseDurationMs)
-            if self.playerEngine.usesVideoToolbox {
+            if self.playerEngine.usesVideoToolbox && self.metalRenderer != nil {
                 for (frame, _) in readySamples {
                     self.videoToolboxDecoder?.decode(frame)
                 }
