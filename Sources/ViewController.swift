@@ -34,6 +34,7 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
     private var qrButton: UIButton!
     private var editButton: UIButton!
     private var cameraButton: UIButton!
+    private var embeddedCameraController: IvideonFullscreenViewController?
     private let climateTemperatureLabel = UILabel()
     private let climateHumidityLabel = UILabel()
     private let weatherLabel = UILabel()
@@ -301,34 +302,66 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         startupCheckpoint("buildInterface: содержимое погоды создано")
         let climateWeatherStack = UIStackView(arrangedSubviews: [weatherCard, climateCard])
         climateWeatherStack.axis = .vertical
-        climateWeatherStack.alignment = .leading
+        climateWeatherStack.alignment = .fill
         climateWeatherStack.distribution = .fill
         climateWeatherStack.spacing = 4
-        root.addArrangedSubview(climateWeatherStack)
         NSLayoutConstraint.activate([
             weatherCard.widthAnchor.constraint(equalTo: root.widthAnchor, multiplier: 0.5),
             climateCard.widthAnchor.constraint(equalTo: root.widthAnchor, multiplier: 0.5)
         ])
-        startupCheckpoint("buildInterface: карточка погоды добавлена")
 
+        // Compact live camera tile, using the proven 0.80× paced H.264 mode.
         cameraButton = UIButton(type: .custom)
         cameraButton.backgroundColor = UIColor(red: 0.035, green: 0.12, blue: 0.20, alpha: 1)
         cameraButton.layer.cornerRadius = 13
         cameraButton.layer.borderWidth = 1.3
         cameraButton.layer.borderColor = UIColor(red: 0.20, green: 0.72, blue: 1, alpha: 0.8).cgColor
         cameraButton.layer.shadowColor = UIColor(red: 0.16, green: 0.62, blue: 1, alpha: 1).cgColor
-        cameraButton.layer.shadowOpacity = 0.35
-        cameraButton.layer.shadowRadius = 9
+        cameraButton.layer.shadowOpacity = 0.42
+        cameraButton.layer.shadowRadius = 10
         cameraButton.layer.shadowOffset = .zero
-        cameraButton.setTitle("◉  ОТКРЫТЬ КАМЕРУ IVIDEON", for: .normal)
-        cameraButton.setTitleColor(UIColor(red: 0.55, green: 0.83, blue: 1, alpha: 1), for: .normal)
-        cameraButton.titleLabel?.font = UIFont.systemFont(ofSize: 14, weight: .bold)
-        cameraButton.heightAnchor.constraint(equalToConstant: 48).isActive = true
+        cameraButton.clipsToBounds = false
+        cameraButton.heightAnchor.constraint(equalToConstant: 148).isActive = true
         cameraButton.addTarget(self, action: #selector(openIvideonCamera), for: .touchUpInside)
-        root.addArrangedSubview(cameraButton)
-        startupCheckpoint("buildInterface: кнопка камеры добавлена")
-        cameraButton.widthAnchor.constraint(equalTo: root.widthAnchor, multiplier: 0.5).isActive = true
-        startupCheckpoint("buildInterface: ширина кнопки камеры настроена")
+
+        let cameraController = IvideonFullscreenViewController(videoCodec: "h264", playbackMode: .pace080, compactMode: true)
+        embeddedCameraController = cameraController
+        addChild(cameraController)
+        cameraController.view.translatesAutoresizingMaskIntoConstraints = false
+        cameraController.view.layer.cornerRadius = 11
+        cameraController.view.clipsToBounds = true
+        cameraController.view.isUserInteractionEnabled = false
+        cameraButton.addSubview(cameraController.view)
+        NSLayoutConstraint.activate([
+            cameraController.view.leadingAnchor.constraint(equalTo: cameraButton.leadingAnchor, constant: 2),
+            cameraController.view.trailingAnchor.constraint(equalTo: cameraButton.trailingAnchor, constant: -2),
+            cameraController.view.topAnchor.constraint(equalTo: cameraButton.topAnchor, constant: 2),
+            cameraController.view.bottomAnchor.constraint(equalTo: cameraButton.bottomAnchor, constant: -2)
+        ])
+        cameraController.didMove(toParent: self)
+
+        let liveLabel = UILabel()
+        liveLabel.text = "● LIVE"
+        liveLabel.textColor = UIColor(red: 0.55, green: 1, blue: 0.78, alpha: 1)
+        liveLabel.font = UIFont.systemFont(ofSize: 10, weight: .bold)
+        liveLabel.backgroundColor = UIColor(white: 0.02, alpha: 0.62)
+        liveLabel.layer.cornerRadius = 5
+        liveLabel.clipsToBounds = true
+        liveLabel.translatesAutoresizingMaskIntoConstraints = false
+        liveLabel.isUserInteractionEnabled = false
+        cameraButton.addSubview(liveLabel)
+        NSLayoutConstraint.activate([
+            liveLabel.leadingAnchor.constraint(equalTo: cameraButton.leadingAnchor, constant: 9),
+            liveLabel.topAnchor.constraint(equalTo: cameraButton.topAnchor, constant: 8)
+        ])
+
+        let bottomDashboardRow = UIStackView(arrangedSubviews: [climateWeatherStack, cameraButton])
+        bottomDashboardRow.axis = .horizontal
+        bottomDashboardRow.alignment = .bottom
+        bottomDashboardRow.distribution = .fillEqually
+        bottomDashboardRow.spacing = 10
+        root.addArrangedSubview(bottomDashboardRow)
+        startupCheckpoint("buildInterface: погода и встроенная камера добавлены")
 
         diagnosticsView.translatesAutoresizingMaskIntoConstraints = false
         diagnosticsView.backgroundColor = UIColor(white: 0.10, alpha: 1)
@@ -773,19 +806,9 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
     }
 
     @objc private func openIvideonCamera() {
-        // Видео вынесено в отдельное приложение, чтобы декодер и Starscream
-        // не загружались вместе с MY HOME и не могли сорвать его запуск.
-        guard let url = URL(string: "ivideontest://open") else { return }
-        UIApplication.shared.open(url, options: [:]) { [weak self] opened in
-            guard !opened else { return }
-            let alert = UIAlertController(
-                title: "Ivideon Test не установлен",
-                message: "Установите отдельное приложение Ivideon Test, затем откройте камеру этой кнопкой.",
-                preferredStyle: .alert
-            )
-            alert.addAction(UIAlertAction(title: "Понятно", style: .default))
-            self?.present(alert, animated: true)
-        }
+        let controller = IvideonFullscreenViewController(videoCodec: "h264", playbackMode: .pace080)
+        controller.modalPresentationStyle = .fullScreen
+        present(controller, animated: true)
     }
 
     private func makeDeviceButton(_ device: YandexDevice, index: Int) -> UIButton {
