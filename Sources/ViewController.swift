@@ -784,13 +784,13 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
 
     private func deviceIcon(for device: YandexDevice) -> String {
         let value = (device.name + " " + device.type).lowercased()
-        if ["light","lamp","свет","ламп","люстр"].contains(where: { value.contains($0) }) { return "●" }
-        if ["socket","розет"].contains(where: { value.contains($0) }) { return "▣" }
-        if ["climate","thermostat","климат","кондиц","температ"].contains(where: { value.contains($0) }) { return "❄" }
-        if ["curtain","blind","штор","жалюзи"].contains(where: { value.contains($0) }) { return "▥" }
-        if ["camera","камера","виде"].contains(where: { value.contains($0) }) { return "◉" }
-        if ["water","leak","протеч","вод"].contains(where: { value.contains($0) }) { return "◆" }
-        if ["sensor","датчик","охран"].contains(where: { value.contains($0) }) { return "◇" }
+        if ["light","lamp","свет","ламп","люстр"].contains(where: { value.contains($0) }) { return "💡" }
+        if ["socket","розет"].contains(where: { value.contains($0) }) { return "🔌" }
+        if ["climate","thermostat","климат","кондиц","температ"].contains(where: { value.contains($0) }) { return "❄️" }
+        if ["curtain","blind","штор","жалюзи"].contains(where: { value.contains($0) }) { return "🪟" }
+        if ["camera","камера","виде"].contains(where: { value.contains($0) }) { return "📷" }
+        if ["water","leak","протеч","вод"].contains(where: { value.contains($0) }) { return "💧" }
+        if ["sensor","датчик","охран"].contains(where: { value.contains($0) }) { return "◈" }
         return "⌂"
     }
 
@@ -863,11 +863,19 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
 
         let icon = UILabel()
         icon.text = deviceIcon(for: device)
-        icon.font = UIFont.systemFont(ofSize: 48, weight: .medium)
+        icon.font = UIFont.systemFont(ofSize: 38, weight: .medium)
         icon.textColor = accent
         icon.adjustsFontSizeToFitWidth = true
         icon.minimumScaleFactor = 0.9
         icon.textAlignment = .center
+        icon.backgroundColor = accent.withAlphaComponent(isOn ? 0.16 : 0.07)
+        icon.layer.cornerRadius = 26
+        icon.layer.borderWidth = 1.2
+        icon.layer.borderColor = accent.withAlphaComponent(isOn ? 0.72 : 0.22).cgColor
+        icon.layer.shadowColor = accent.cgColor
+        icon.layer.shadowOpacity = isOn ? 0.32 : 0.08
+        icon.layer.shadowRadius = isOn ? 9 : 3
+        icon.layer.shadowOffset = .zero
         icon.tag = 201
 
         let name = UILabel()
