@@ -3,7 +3,7 @@ name: Build Ivideon Test for iPad
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, test/audio-isolation]
     paths:
       - "Sources/IvideonTest/**"
       - "Sources/IvideonAPI.swift"
