@@ -446,6 +446,9 @@ private final class IvideonMP4Decoder {
 }
 
 enum IvideonPlaybackMode: String, CaseIterable {
+    case original = "Обычные метки времени · без буфера"
+    case rebased = "Новая шкала времени · без буфера"
+    case immediate = "Показывать сразу · игнорировать время"
     case pace050 = "Подача 0,50× · вдвое быстрее"
     case pace065 = "Подача 0,65× · быстрее"
     case pace080 = "Подача 0,80× · немного быстрее"
@@ -455,10 +458,18 @@ enum IvideonPlaybackMode: String, CaseIterable {
     case pace125 = "Подача 1,25× · медленнее"
     case pace150 = "Подача 1,50× · заметно медленнее"
 
-    var isPaced: Bool { true }
+    var isPaced: Bool {
+        switch self {
+        case .pace050, .pace065, .pace080, .pace090, .pace100, .pace110, .pace125, .pace150:
+            return true
+        case .original, .rebased, .immediate:
+            return false
+        }
+    }
 
     var delayMultiplier: Double {
         switch self {
+        case .original, .rebased, .immediate: return 1.00
         case .pace050: return 0.50
         case .pace065: return 0.65
         case .pace080: return 0.80
