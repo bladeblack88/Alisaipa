@@ -481,6 +481,10 @@ final class IvideonFullscreenViewController: UIViewController, WebSocketDelegate
     private var parsedSampleCount = 0
     private var enqueuedSampleCount = 0
     private var lastFragmentBytes = 0
+    private let prebufferTargetSeconds: Double = 4.0
+    private var pendingVideoFrames: [CMSampleBuffer] = []
+    private var pendingBufferSeconds: Double = 0
+    private var playbackBufferStarted = false
 
     private func updateDiagnostics(_ headline: String) {
         let layerState: String
@@ -491,7 +495,7 @@ final class IvideonFullscreenViewController: UIViewController, WebSocketDelegate
         @unknown default: layerState = "unknown"
         }
         let layerError = videoLayer.error.map { $0.localizedDescription } ?? "нет"
-        status.text = "\(headline)\nРежим: \(playbackMode.rawValue)\nКодек: \(negotiatedCodec) · init: \(initSegmentBytes) Б\nWebSocket binary: \(binaryMessageCount) · последний пакет: \(lastFragmentBytes) Б\nКадров разобрано: \(parsedSampleCount) · передано экрану: \(enqueuedSampleCount)\nAVSampleBufferDisplayLayer: \(layerState)\nОшибка слоя: \(layerError)"
+        status.text = "\(headline)\nРежим: \(playbackMode.rawValue)\nКодек: \(negotiatedCodec) · init: \(initSegmentBytes) Б\nWebSocket binary: \(binaryMessageCount) · последний пакет: \(lastFragmentBytes) Б\nКадров разобрано: \(parsedSampleCount) · передано экрану: \(enqueuedSampleCount)\nБуфер: \(playbackBufferStarted ? "воспроизведение" : "накопление") · \(String(format: "%.1f", pendingBufferSeconds))/\(String(format: "%.0f", prebufferTargetSeconds)) с\nAVSampleBufferDisplayLayer: \(layerState)\nОшибка слоя: \(layerError)"
     }
 
     override func viewDidLoad() {
@@ -630,7 +634,10 @@ final class IvideonFullscreenViewController: UIViewController, WebSocketDelegate
             firstDecodeTime = nil
             DispatchQueue.main.async {
                 self.videoLayer.flush()
-                self.updateDiagnostics("Init-сегмент H.264 разобран · жду видеокадры")
+                self.pendingVideoFrames.removeAll(keepingCapacity: true)
+                self.pendingBufferSeconds = 0
+                self.playbackBufferStarted = false
+                self.updateDiagnostics("Init-сегмент H.264 разобран · накапливаю буфер 4 секунды")
             }
         } catch {
             DispatchQueue.main.async { self.updateDiagnostics("Ошибка init-сегмента: \(error.localizedDescription)") }
@@ -719,18 +726,37 @@ final class IvideonFullscreenViewController: UIViewController, WebSocketDelegate
             }
             nextDecodeTime = timestamp
 
-            // Hand off one batch per WebSocket fragment. Do not discard
-            // non-keyframes based on isReadyForMoreMediaData: that property is
-            // backpressure guidance, not a signal to wait for the next keyframe.
-            // Dropping until the next sync sample can reduce playback to one
-            // visible frame every few seconds.
+            // First accumulate four seconds of media, then start feeding the
+            // display layer. This gives bursty WebSocket delivery room to smooth
+            // short network/server gaps without dropping inter frames.
             DispatchQueue.main.async {
                 if self.videoLayer.status == .failed { self.videoLayer.flush() }
                 for (frame, _) in readySamples {
+                    self.pendingVideoFrames.append(frame)
+                    let duration = CMTimeGetSeconds(CMSampleBufferGetDuration(frame))
+                    if duration.isFinite && duration > 0 {
+                        self.pendingBufferSeconds += duration
+                    }
+                }
+
+                if !self.playbackBufferStarted && self.pendingBufferSeconds < self.prebufferTargetSeconds {
+                    self.updateDiagnostics("Накопление видеобуфера · ждём 4 секунды кадров")
+                    return
+                }
+
+                if !self.playbackBufferStarted {
+                    self.playbackBufferStarted = true
+                }
+
+                let framesToEnqueue = self.pendingVideoFrames
+                self.pendingVideoFrames.removeAll(keepingCapacity: true)
+                self.pendingBufferSeconds = 0
+
+                for frame in framesToEnqueue {
                     self.videoLayer.enqueue(frame)
                     self.enqueuedSampleCount += 1
                 }
-                self.updateDiagnostics("Пакет обработан · кадры переданы видеослою")
+                self.updateDiagnostics("Буфер запущен · кадры переданы видеослою")
             }
         } catch {
             DispatchQueue.main.async { self.updateDiagnostics("Ошибка разбора видеопакета: \(error.localizedDescription)") }
@@ -747,5 +773,8 @@ final class IvideonFullscreenViewController: UIViewController, WebSocketDelegate
         socket?.disconnect()
         socket = nil
         videoLayer.flush()
+        pendingVideoFrames.removeAll(keepingCapacity: false)
+        pendingBufferSeconds = 0
+        playbackBufferStarted = false
     }
 }
