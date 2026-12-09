@@ -578,7 +578,14 @@ final class IvideonFullscreenViewController: UIViewController, WebSocketDelegate
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         stopped = false
-        connect()
+
+        // Не запускаем сетевой видеопоток в тот же момент, когда UIKit
+        // впервые показывает главный экран. На старых устройствах это
+        // может перегрузить запуск приложения вместе с построением интерфейса.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) { [weak self] in
+            guard let self = self, !self.stopped, self.viewIfLoaded?.window != nil else { return }
+            self.connect()
+        }
     }
 
     override func viewWillDisappear(_ animated: Bool) {
