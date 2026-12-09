@@ -519,6 +519,7 @@ final class IvideonFullscreenViewController: UIViewController, WebSocketDelegate
     private var pacedPlaybackActive = false
     private var diagnosticHeadline = "Подключение к Ivideon…"
     private var diagnosticsTimer: Timer?
+    private var lastDiagnosticsRenderAt: CFTimeInterval = 0
     private var lastFragmentAt: CFTimeInterval?
     private var lastFragmentGapMs: Double = 0
     private var maxFragmentGapMs: Double = 0
@@ -529,11 +530,15 @@ final class IvideonFullscreenViewController: UIViewController, WebSocketDelegate
 
     private func updateDiagnostics(_ headline: String) {
         diagnosticHeadline = headline
-        renderDiagnostics()
+        let now = CACurrentMediaTime()
+        if now - lastDiagnosticsRenderAt >= 0.5 {
+            renderDiagnostics()
+        }
     }
 
     private func renderDiagnostics() {
         guard !compactMode else { return }
+        lastDiagnosticsRenderAt = CACurrentMediaTime()
         let layerState: String
         switch videoLayer.status {
         case .unknown: layerState = "unknown"
