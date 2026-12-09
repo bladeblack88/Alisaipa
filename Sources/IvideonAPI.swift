@@ -180,8 +180,11 @@ private final class IvideonMP4Decoder {
     private(set) var formatDescription: CMFormatDescription?
     private(set) var timescale: Int32 = 90000
     private(set) var trackID: UInt32 = 0
+    private(set) var trackSummary: [String] = []
+    private(set) var audioTrackIDs: [UInt32] = []
 
     func configure(initSegment: Data) throws {
+        inspectTracks(in: initSegment)
         guard let avcC = findBox(type: "avcC", in: initSegment),
               let mdhd = findBox(type: "mdhd", in: initSegment),
               let tkhd = findBox(type: "tkhd", in: initSegment) else {
@@ -390,11 +393,14 @@ private final class IvideonMP4Decoder {
     }
 
     private func findBox(type: String, in data: Data) -> MP4Box? {
-        // Search the original init segment so returned offsets always refer to
-        // the original Data. Recursive subdata searches shifted mdhd offsets.
+        return findBox(type: type, in: data, range: 0..<data.count)
+    }
+
+    private func findBox(type: String, in data: Data, range: Range<Int>) -> MP4Box? {
         let needle = Array(type.utf8)
-        guard data.count >= 8 else { return nil }
-        for index in 4..<(data.count - 4) {
+        guard range.lowerBound >= 0, range.upperBound <= data.count,
+              range.count >= 8 else { return nil }
+        for index in (range.lowerBound + 4)..<(range.upperBound - 4) {
             guard data[index] == needle[0],
                   data[index + 1] == needle[1],
                   data[index + 2] == needle[2],
@@ -402,10 +408,38 @@ private final class IvideonMP4Decoder {
             let start = index - 4
             guard let size = uint32(data, start),
                   size >= 8,
-                  UInt64(start) + UInt64(size) <= UInt64(data.count) else { continue }
+                  UInt64(start) + UInt64(size) <= UInt64(range.upperBound) else { continue }
             return MP4Box(type: type, start: start, size: Int(size), header: 8)
         }
         return nil
+    }
+
+    private func inspectTracks(in data: Data) {
+        trackSummary.removeAll()
+        audioTrackIDs.removeAll()
+        guard let moov = findBox(type: "moov", in: data) else { return }
+        let tracks = boxes(in: data, range: moov.payload..<moov.end).filter { $0.type == "trak" }
+        for track in tracks {
+            let range = track.payload..<track.end
+            guard let tkhd = findBox(type: "tkhd", in: data, range: range),
+                  let mdia = findBox(type: "mdia", in: data, range: range),
+                  let mdhd = findBox(type: "mdhd", in: data, range: mdia.payload..<mdia.end),
+                  let hdlr = findBox(type: "hdlr", in: data, range: mdia.payload..<mdia.end) else { continue }
+            let tkhdVersion = byte(data, tkhd.payload)
+            let idOffset = tkhd.payload + (tkhdVersion == 1 ? 20 : 12)
+            guard let id = uint32(data, idOffset) else { continue }
+            let mdhdVersion = byte(data, mdhd.payload)
+            let scaleOffset = mdhd.payload + (mdhdVersion == 1 ? 20 : 12)
+            let scale = uint32(data, scaleOffset) ?? 0
+            let handler = String(bytes: data[(hdlr.payload + 8)..<(hdlr.payload + 12)], encoding: .ascii) ?? "????"
+            let stsd = findBox(type: "stsd", in: data, range: mdia.payload..<mdia.end)
+            var sampleType = "unknown"
+            if let stsd = stsd, stsd.payload + 16 <= stsd.end {
+                sampleType = String(bytes: data[(stsd.payload + 12)..<(stsd.payload + 16)], encoding: .ascii) ?? "unknown"
+            }
+            if handler == "soun" { audioTrackIDs.append(id) }
+            trackSummary.append("ID \(id) · \(handler) · \(sampleType) · ts \(scale)")
+        }
     }
 
     private func boxes(in data: Data, range: Range<Int>) -> [MP4Box] {
@@ -587,7 +621,8 @@ final class IvideonFullscreenViewController: UIViewController, WebSocketDelegate
         let queueDescription = playbackMode.isPaced && !playerEngine.usesVideoToolbox ? "Очередь: \(pacedFrames.count) (\(queuePolicy), пик \(peakQueueDepth)) · удалено GOP-кадров: \(droppedQueuedFrames)" : "Очередь приложения: отключена"
         let layerReady = videoLayer.isReadyForMoreMediaData ? "готов" : "занят"
         let metalQueue = metalRenderer.map { " · очередь Metal: \($0.pendingFrameCount)" } ?? ""
-        status.text = "\(diagnosticHeadline)\nПлеер: \(playerEngine.rawValue)\nРежим: \(playbackMode.rawValue)\n\(queueDescription) · слой: \(layerReady)\nПакеты: \(binaryMessageCount) · другие дорожки (аудио?): \(otherTrackPacketCount) · кадров разобрано: \(parsedSampleCount) · отправлено: \(enqueuedSampleCount) · VT декодировано: \(videoToolboxFrameCount)\(metalQueue)\nИнтервал пакетов: \(Int(lastFragmentGapMs)) мс (макс. \(Int(maxFragmentGapMs)))\nРазбор: \(Int(lastParseDurationMs)) мс (макс. \(Int(maxParseDurationMs))) · ожидание main: \(Int(lastMainQueueDelayMs)) мс (макс. \(Int(maxMainQueueDelayMs)))\nAVSampleBufferDisplayLayer: \(layerState) · ошибка: \(layerError)"
+        let tracks = decoder.trackSummary.isEmpty ? "дорожки не определены" : decoder.trackSummary.joined(separator: " | ")
+        status.text = "\(diagnosticHeadline)\nДорожки MP4: \(tracks)\nПлеер: \(playerEngine.rawValue)\nРежим: \(playbackMode.rawValue)\n\(queueDescription) · слой: \(layerReady)\nПакеты: \(binaryMessageCount) · другие дорожки (аудио?): \(otherTrackPacketCount) · кадров разобрано: \(parsedSampleCount) · отправлено: \(enqueuedSampleCount) · VT декодировано: \(videoToolboxFrameCount)\(metalQueue)\nИнтервал пакетов: \(Int(lastFragmentGapMs)) мс (макс. \(Int(maxFragmentGapMs)))\nРазбор: \(Int(lastParseDurationMs)) мс (макс. \(Int(maxParseDurationMs))) · ожидание main: \(Int(lastMainQueueDelayMs)) мс (макс. \(Int(maxMainQueueDelayMs)))\nAVSampleBufferDisplayLayer: \(layerState) · ошибка: \(layerError)"
     }
 
     override func viewDidLoad() {
