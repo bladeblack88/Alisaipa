@@ -146,13 +146,15 @@ final class IvideonAudioTrackDecoder {
                         (UInt32(byte(fragment, tfhd.payload + 2)) << 8) |
                         UInt32(byte(fragment, tfhd.payload + 3))
         var tfhdCursor = tfhd.payload + 8
+        var fragmentDefaultDuration: UInt32?
+        var fragmentDefaultSize: UInt32?
         var baseOffset: UInt64?
         if tfhdFlags & 1 != 0 {
             baseOffset = u64(fragment, tfhdCursor)
             tfhdCursor += 8
         }
-        if tfhdFlags & 8 != 0 { defaultSampleDuration = u32(fragment, tfhdCursor); tfhdCursor += 4 }
-        if tfhdFlags & 16 != 0 { defaultSampleSize = u32(fragment, tfhdCursor); tfhdCursor += 4 }
+        if tfhdFlags & 8 != 0 { fragmentDefaultDuration = u32(fragment, tfhdCursor); tfhdCursor += 4 }
+        if tfhdFlags & 16 != 0 { fragmentDefaultSize = u32(fragment, tfhdCursor); tfhdCursor += 4 }
 
         let tfdtVersion = byte(fragment, tfdt.payload)
         guard let decodeTime = tfdtVersion == 1 ? u64(fragment, tfdt.payload + 4) : u32(fragment, tfdt.payload + 4).map(UInt64.init) else {
@@ -176,8 +178,8 @@ final class IvideonAudioTrackDecoder {
         var samples: [IvideonAudioSample] = []
         var totalSize = 0
         for _ in 0..<Int(count) {
-            var duration = defaultSampleDuration ?? 1024
-            var size = defaultSampleSize ?? 0
+            var duration = fragmentDefaultDuration ?? 1024
+            var size = fragmentDefaultSize ?? 0
             if flags & 0x100 != 0 {
                 guard let value = u32(fragment, cursor) else { throw failure("Обрезан audio duration") }
                 duration = value; cursor += 4
@@ -227,8 +229,8 @@ final class IvideonAudioTrackDecoder {
         if flags & 1 != 0 { cursor += 4 }
         if flags & 4 != 0 { cursor += 4 }
         for _ in 0..<Int(count) {
-            var duration = defaultSampleDuration ?? 1024
-            var size = defaultSampleSize ?? 0
+            var duration = fragmentDefaultDuration ?? 1024
+            var size = fragmentDefaultSize ?? 0
             if flags & 0x100 != 0 { duration = u32(fragment, cursor) ?? duration; cursor += 4 }
             if flags & 0x200 != 0 { size = u32(fragment, cursor) ?? size; cursor += 4 }
             if flags & 0x400 != 0 { cursor += 4 }
