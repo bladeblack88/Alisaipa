@@ -5,6 +5,11 @@ final class IvideonTestViewController: UIViewController {
     private let statusLabel = UILabel()
     private let detailsLabel = UILabel()
     private let checkButton = UIButton(type: .system)
+    private let playbackModes: [(String, IvideonPlaybackMode)] = [
+        ("ТЕСТ 1 · ТЕКУЩЕЕ ВОСПРОИЗВЕДЕНИЕ", .original),
+        ("ТЕСТ 2 · ПЛАВНАЯ ШКАЛА ВРЕМЕНИ", .rebased),
+        ("ТЕСТ 3 · ПОКАЗЫВАТЬ СРАЗУ", .immediate)
+    ]
     private let codecButtons: [(String, String)] = [
         ("H.264", "h264"),
         ("H.265 / HEVC", "h265"),
@@ -36,6 +41,18 @@ final class IvideonTestViewController: UIViewController {
         style(checkButton, title: "ПРОВЕРИТЬ ДОСТУП К API", color: UIColor(red: 0.25, green: 0.42, blue: 1, alpha: 1))
         checkButton.addTarget(self, action: #selector(checkAPI), for: .touchUpInside)
 
+        let modeStack = UIStackView()
+        modeStack.axis = .vertical
+        modeStack.spacing = 8
+        for (title, mode) in playbackModes {
+            let button = UIButton(type: .system)
+            style(button, title: title, color: UIColor(red: 0.12, green: 0.38, blue: 0.72, alpha: 1))
+            button.accessibilityIdentifier = mode.rawValue
+            button.addTarget(self, action: #selector(openPlaybackMode(_:)), for: .touchUpInside)
+            button.heightAnchor.constraint(equalToConstant: 46).isActive = true
+            modeStack.addArrangedSubview(button)
+        }
+
         let codecStack = UIStackView()
         codecStack.axis = .vertical
         codecStack.spacing = 10
@@ -48,7 +65,19 @@ final class IvideonTestViewController: UIViewController {
             codecStack.addArrangedSubview(button)
         }
 
-        let stack = UIStackView(arrangedSubviews: [titleLabel, statusLabel, checkButton, codecStack, detailsLabel])
+        let modeCaption = UILabel()
+        modeCaption.text = "РЕЖИМЫ ВОСПРОИЗВЕДЕНИЯ H.264"
+        modeCaption.textColor = UIColor(red: 0.55, green: 0.78, blue: 1, alpha: 1)
+        modeCaption.font = .systemFont(ofSize: 13, weight: .bold)
+        modeCaption.textAlignment = .center
+
+        let codecCaption = UILabel()
+        codecCaption.text = "ДРУГИЕ КОДЕКИ"
+        codecCaption.textColor = UIColor(white: 0.72, alpha: 1)
+        codecCaption.font = .systemFont(ofSize: 13, weight: .bold)
+        codecCaption.textAlignment = .center
+
+        let stack = UIStackView(arrangedSubviews: [titleLabel, statusLabel, checkButton, modeCaption, modeStack, codecCaption, codecStack, detailsLabel])
         stack.axis = .vertical
         stack.alignment = .fill
         stack.distribution = .equalSpacing
@@ -87,6 +116,15 @@ final class IvideonTestViewController: UIViewController {
                 }
             }
         }
+    }
+
+    @objc private func openPlaybackMode(_ sender: UIButton) {
+        let raw = sender.accessibilityIdentifier ?? IvideonPlaybackMode.original.rawValue
+        let mode = IvideonPlaybackMode.allCases.first(where: { $0.rawValue == raw }) ?? .original
+        statusLabel.text = "Запускаю H.264: \(mode.rawValue)…"
+        let player = IvideonFullscreenViewController(videoCodec: "h264", playbackMode: mode)
+        player.modalPresentationStyle = .fullScreen
+        present(player, animated: true)
     }
 
     @objc private func openCodec(_ sender: UIButton) {
