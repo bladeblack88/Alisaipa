@@ -445,7 +445,6 @@ final class IvideonFullscreenViewController: UIViewController, WebSocketDelegate
     private var parsedSampleCount = 0
     private var enqueuedSampleCount = 0
     private var lastFragmentBytes = 0
-    private var waitingForKeyframe = false
 
     private func updateDiagnostics(_ headline: String) {
         let layerState: String
@@ -668,30 +667,22 @@ final class IvideonFullscreenViewController: UIViewController, WebSocketDelegate
                     let key = Unmanaged.passUnretained(kCMSampleAttachmentKey_NotSync).toOpaque()
                     let value = Unmanaged.passUnretained(sample.isSync ? kCFBooleanFalse : kCFBooleanTrue).toOpaque()
                     CFDictionarySetValue(dictionary, key, value)
-                    let displayKey = Unmanaged.passUnretained(kCMSampleAttachmentKey_DisplayImmediately).toOpaque()
-                    CFDictionarySetValue(dictionary, displayKey, Unmanaged.passUnretained(kCFBooleanTrue).toOpaque())
+                    // Preserve sample timestamps so AVSampleBufferDisplayLayer can
+                    // schedule frames at their intended playback cadence.
                 }
                 readySamples.append((ready, sample.isSync))
                 timestamp += UInt64(sample.duration)
             }
             nextDecodeTime = timestamp
 
-            // One main-thread handoff per WebSocket fragment avoids building a
-            // queue of hundreds of per-frame UI closures on older iPads.
+            // Hand off one batch per WebSocket fragment. Do not discard
+            // non-keyframes based on isReadyForMoreMediaData: that property is
+            // backpressure guidance, not a signal to wait for the next keyframe.
+            // Dropping until the next sync sample can reduce playback to one
+            // visible frame every few seconds.
             DispatchQueue.main.async {
                 if self.videoLayer.status == .failed { self.videoLayer.flush() }
-                for (frame, isSync) in readySamples {
-                    if waitingForKeyframe {
-                        guard isSync else { continue }
-                        self.videoLayer.flush()
-                        waitingForKeyframe = false
-                    }
-                    if !self.videoLayer.isReadyForMoreMediaData {
-                        waitingForKeyframe = true
-                        guard isSync else { continue }
-                        self.videoLayer.flush()
-                        waitingForKeyframe = false
-                    }
+                for (frame, _) in readySamples {
                     self.videoLayer.enqueue(frame)
                     self.enqueuedSampleCount += 1
                 }
