@@ -649,6 +649,7 @@ final class IvideonFullscreenViewController: UIViewController, WebSocketDelegate
     private let decoder = IvideonMP4Decoder()
     private let audioDecoder = IvideonAudioTrackDecoder()
     private let audioRenderer = AVSampleBufferAudioRenderer()
+    private let renderSynchronizer = AVSampleBufferRenderSynchronizer()
     private var audioConfigured = false
     private var audioFirstDecodeTime: UInt64?
     private var audioSampleCount = 0
@@ -716,6 +717,8 @@ final class IvideonFullscreenViewController: UIViewController, WebSocketDelegate
         videoLayer.videoGravity = .resizeAspectFill
         videoLayer.backgroundColor = UIColor.black.cgColor
         view.layer.addSublayer(videoLayer)
+        renderSynchronizer.addRenderer(videoLayer)
+        renderSynchronizer.addRenderer(audioRenderer)
         if playerEngine.usesVideoToolbox {
             do {
                 let renderer = try IvideonMetalRenderer(frame: view.bounds, latestOnly: playerEngine.latestOnly)
@@ -877,20 +880,9 @@ final class IvideonFullscreenViewController: UIViewController, WebSocketDelegate
                     try audioDecoder.configure(initSegment: initData)
                     audioConfigured = true
                     audioPlaybackError = "ожидание аудиопакетов"
-                    var sharedTimebase: CMTimebase?
-                    let timebaseStatus = CMTimebaseCreateWithSourceClock(
-                        allocator: kCFAllocatorDefault,
-                        sourceClock: CMClockGetHostTimeClock(),
-                        timebaseOut: &sharedTimebase
-                    )
-                    if timebaseStatus == noErr, let timebase = sharedTimebase {
-                        CMTimebaseSetTime(timebase, time: .zero)
-                        CMTimebaseSetRate(timebase, rate: 1.0)
-                        videoLayer.controlTimebase = timebase
-                        audioRenderer.controlTimebase = timebase
-                    } else {
-                        audioPlaybackError = "не удалось создать общую временную шкалу (\\(timebaseStatus))"
-                    }
+                    let sharedTimebase = renderSynchronizer.timebase
+                    CMTimebaseSetTime(sharedTimebase, time: .zero)
+                    CMTimebaseSetRate(sharedTimebase, rate: 1.0)
                     do {
                         try AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback, options: [])
                         try AVAudioSession.sharedInstance().setActive(true)
