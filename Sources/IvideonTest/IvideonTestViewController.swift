@@ -6,8 +6,8 @@ final class IvideonTestViewController: UIViewController {
     private let statusLabel = UILabel()
 
     private let tests: [(String, Bool)] = [
-        ("1 · АУДИОДОРОЖКА ВКЛЮЧЕНА", true),
-        ("2 · БЕЗ АУДИОДОРОЖКИ", false)
+        ("1 · ВИДЕО + РЕАЛЬНОЕ ВОСПРОИЗВЕДЕНИЕ ЗВУКА", true),
+        ("2 · ТОЛЬКО ВИДЕО · КОНТРОЛЬ", false)
     ]
 
     override func viewDidLoad() {
@@ -20,12 +20,13 @@ final class IvideonTestViewController: UIViewController {
         titleLabel.textAlignment = .center
         titleLabel.adjustsFontSizeToFitWidth = true
 
-        versionLabel.text = "ЭТАП 1 · MP4 TRACK INSPECTOR"
+        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "неизвестно"
+        versionLabel.text = "АУДИОПЛЕЕР · BUILD \\(build)"
         versionLabel.textColor = UIColor(red: 0.45, green: 0.95, blue: 0.70, alpha: 1)
         versionLabel.font = .systemFont(ofSize: 13, weight: .heavy)
         versionLabel.textAlignment = .center
 
-        statusLabel.text = "Эта промежуточная сборка определяет дорожки внутри MP4 init-сегмента и считает пакеты аудиодорожки. Звук пока не воспроизводится: сначала нужно подтвердить реальный кодек, ID дорожки и временную шкалу. Запусти режим 1 и пришли скрин диагностического экрана после подключения."
+        statusLabel.text = "Режим 1 разбирает аудиодорожку MP4 и передаёт аудиосэмплы в системный аудиорендерер iOS. Поддерживаются AAC, MP3 и G.711, если сервер передаёт корректную конфигурацию. Режим 2 — контроль без аудио. В диагностике будет видно, распознан ли кодек и поступают ли аудиосэмплы."
         statusLabel.textColor = UIColor(white: 0.85, alpha: 1)
         statusLabel.font = .systemFont(ofSize: 14, weight: .medium)
         statusLabel.textAlignment = .center
