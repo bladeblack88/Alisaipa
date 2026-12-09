@@ -445,6 +445,7 @@ final class IvideonFullscreenViewController: UIViewController, WebSocketDelegate
     private var parsedSampleCount = 0
     private var enqueuedSampleCount = 0
     private var lastFragmentBytes = 0
+    private var waitingForKeyframe = false
 
     private func updateDiagnostics(_ headline: String) {
         let layerState: String
@@ -679,7 +680,6 @@ final class IvideonFullscreenViewController: UIViewController, WebSocketDelegate
             // queue of hundreds of per-frame UI closures on older iPads.
             DispatchQueue.main.async {
                 if self.videoLayer.status == .failed { self.videoLayer.flush() }
-                var waitingForKeyframe = false
                 for (frame, isSync) in readySamples {
                     if waitingForKeyframe {
                         guard isSync else { continue }
