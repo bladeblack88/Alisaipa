@@ -719,6 +719,15 @@ final class IvideonFullscreenViewController: UIViewController, WebSocketDelegate
         view.layer.addSublayer(videoLayer)
         renderSynchronizer.addRenderer(videoLayer)
         renderSynchronizer.addRenderer(audioRenderer)
+
+        // AVSampleBufferRenderSynchronizer starts with a paused timebase.
+        // Without explicitly starting it, the display layer can show its first
+        // decoded frame and then remain frozen. This must run in BOTH modes,
+        // including the video-only control mode and when audio setup fails.
+        let playbackTimebase = renderSynchronizer.timebase
+        CMTimebaseSetTime(playbackTimebase, time: .zero)
+        CMTimebaseSetRate(playbackTimebase, rate: 1.0)
+
         if playerEngine.usesVideoToolbox {
             do {
                 let renderer = try IvideonMetalRenderer(frame: view.bounds, latestOnly: playerEngine.latestOnly)
