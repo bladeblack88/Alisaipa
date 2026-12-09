@@ -615,6 +615,7 @@ final class IvideonFullscreenViewController: UIViewController, WebSocketDelegate
             let (decodeTime, samples) = parsed
             parsedSampleCount += samples.count
             var timestamp = decodeTime
+            var readySamples: [(CMSampleBuffer, Bool)] = []
             for sample in samples {
                 guard let format = decoder.formatDescription else { continue }
                 var block: CMBlockBuffer?
@@ -666,19 +667,36 @@ final class IvideonFullscreenViewController: UIViewController, WebSocketDelegate
                     let key = Unmanaged.passUnretained(kCMSampleAttachmentKey_NotSync).toOpaque()
                     let value = Unmanaged.passUnretained(sample.isSync ? kCFBooleanFalse : kCFBooleanTrue).toOpaque()
                     CFDictionarySetValue(dictionary, key, value)
-                    // Live preview should not wait for a wall-clock mapping on older iOS.
                     let displayKey = Unmanaged.passUnretained(kCMSampleAttachmentKey_DisplayImmediately).toOpaque()
                     CFDictionarySetValue(dictionary, displayKey, Unmanaged.passUnretained(kCFBooleanTrue).toOpaque())
                 }
-                DispatchQueue.main.async {
-                    if self.videoLayer.status == .failed { self.videoLayer.flush() }
-                    self.videoLayer.enqueue(ready)
-                    self.enqueuedSampleCount += 1
-                    self.updateDiagnostics("Кадр передан видеослою · проверяем вывод")
-                }
+                readySamples.append((ready, sample.isSync))
                 timestamp += UInt64(sample.duration)
             }
             nextDecodeTime = timestamp
+
+            // One main-thread handoff per WebSocket fragment avoids building a
+            // queue of hundreds of per-frame UI closures on older iPads.
+            DispatchQueue.main.async {
+                if self.videoLayer.status == .failed { self.videoLayer.flush() }
+                var waitingForKeyframe = false
+                for (frame, isSync) in readySamples {
+                    if waitingForKeyframe {
+                        guard isSync else { continue }
+                        self.videoLayer.flush()
+                        waitingForKeyframe = false
+                    }
+                    if !self.videoLayer.isReadyForMoreMediaData {
+                        waitingForKeyframe = true
+                        guard isSync else { continue }
+                        self.videoLayer.flush()
+                        waitingForKeyframe = false
+                    }
+                    self.videoLayer.enqueue(frame)
+                    self.enqueuedSampleCount += 1
+                }
+                self.updateDiagnostics("Пакет обработан · кадры переданы видеослою")
+            }
         } catch {
             DispatchQueue.main.async { self.updateDiagnostics("Ошибка разбора видеопакета: \(error.localizedDescription)") }
         }
