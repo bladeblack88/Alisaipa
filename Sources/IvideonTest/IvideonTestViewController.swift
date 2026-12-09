@@ -21,7 +21,7 @@ final class IvideonTestViewController: UIViewController {
         titleLabel.adjustsFontSizeToFitWidth = true
 
         let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "неизвестно"
-        versionLabel.text = "АУДИОПЛЕЕР · BUILD \\(build)"
+        versionLabel.text = "АУДИОПЛЕЕР · BUILD \(build)"
         versionLabel.textColor = UIColor(red: 0.45, green: 0.95, blue: 0.70, alpha: 1)
         versionLabel.font = .systemFont(ofSize: 13, weight: .heavy)
         versionLabel.textAlignment = .center
