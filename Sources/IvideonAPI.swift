@@ -419,11 +419,19 @@ private final class IvideonMP4Decoder {
     }
 }
 
+enum IvideonPlaybackMode: String, CaseIterable {
+    case original = "Обычные метки времени"
+    case rebased = "Плавный · новая шкала времени"
+    case immediate = "Максимально быстро · без ожидания"
+}
+
 final class IvideonFullscreenViewController: UIViewController, WebSocketDelegate {
     private let preferredVideoCodec: String
+    private let playbackMode: IvideonPlaybackMode
 
-    init(videoCodec: String = "h264") {
+    init(videoCodec: String = "h264", playbackMode: IvideonPlaybackMode = .original) {
         self.preferredVideoCodec = videoCodec
+        self.playbackMode = playbackMode
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -438,6 +446,7 @@ final class IvideonFullscreenViewController: UIViewController, WebSocketDelegate
     private var reconnecting = false
     private var stopped = false
     private var nextDecodeTime: UInt64 = 0
+    private var firstDecodeTime: UInt64?
     private var configured = false
     private var negotiatedCodec = "не получен"
     private var initSegmentBytes = 0
@@ -455,7 +464,7 @@ final class IvideonFullscreenViewController: UIViewController, WebSocketDelegate
         @unknown default: layerState = "unknown"
         }
         let layerError = videoLayer.error.map { $0.localizedDescription } ?? "нет"
-        status.text = "\(headline)\nКодек: \(negotiatedCodec) · init: \(initSegmentBytes) Б\nWebSocket binary: \(binaryMessageCount) · последний пакет: \(lastFragmentBytes) Б\nКадров разобрано: \(parsedSampleCount) · передано экрану: \(enqueuedSampleCount)\nAVSampleBufferDisplayLayer: \(layerState)\nОшибка слоя: \(layerError)"
+        status.text = "\(headline)\nРежим: \(playbackMode.rawValue)\nКодек: \(negotiatedCodec) · init: \(initSegmentBytes) Б\nWebSocket binary: \(binaryMessageCount) · последний пакет: \(lastFragmentBytes) Б\nКадров разобрано: \(parsedSampleCount) · передано экрану: \(enqueuedSampleCount)\nAVSampleBufferDisplayLayer: \(layerState)\nОшибка слоя: \(layerError)"
     }
 
     override func viewDidLoad() {
@@ -591,6 +600,7 @@ final class IvideonFullscreenViewController: UIViewController, WebSocketDelegate
             try decoder.configure(initSegment: initData)
             configured = true
             nextDecodeTime = 0
+            firstDecodeTime = nil
             DispatchQueue.main.async {
                 self.videoLayer.flush()
                 self.updateDiagnostics("Init-сегмент H.264 разобран · жду видеокадры")
@@ -614,7 +624,10 @@ final class IvideonFullscreenViewController: UIViewController, WebSocketDelegate
             }
             let (decodeTime, samples) = parsed
             parsedSampleCount += samples.count
-            var timestamp = decodeTime
+            if firstDecodeTime == nil { firstDecodeTime = decodeTime }
+            let playbackStart = firstDecodeTime ?? decodeTime
+            let adjustedDecodeTime = playbackMode == .rebased ? (decodeTime >= playbackStart ? decodeTime - playbackStart : 0) : decodeTime
+            var timestamp = adjustedDecodeTime
             var readySamples: [(CMSampleBuffer, Bool)] = []
             for sample in samples {
                 guard let format = decoder.formatDescription else { continue }
@@ -667,8 +680,12 @@ final class IvideonFullscreenViewController: UIViewController, WebSocketDelegate
                     let key = Unmanaged.passUnretained(kCMSampleAttachmentKey_NotSync).toOpaque()
                     let value = Unmanaged.passUnretained(sample.isSync ? kCFBooleanFalse : kCFBooleanTrue).toOpaque()
                     CFDictionarySetValue(dictionary, key, value)
-                    // Preserve sample timestamps so AVSampleBufferDisplayLayer can
-                    // schedule frames at their intended playback cadence.
+                    if self.playbackMode == .immediate {
+                        let displayKey = Unmanaged.passUnretained(kCMSampleAttachmentKey_DisplayImmediately).toOpaque()
+                        CFDictionarySetValue(dictionary, displayKey, Unmanaged.passUnretained(kCFBooleanTrue).toOpaque())
+                    }
+                    // In immediate mode the display layer is explicitly asked not to wait
+                    // for presentation timestamps. Other modes preserve frame cadence.
                 }
                 readySamples.append((ready, sample.isSync))
                 timestamp += UInt64(sample.duration)
