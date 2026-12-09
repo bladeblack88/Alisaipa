@@ -15,6 +15,7 @@ targets:
       - path: Sources
         excludes:
           - IvideonTest/**
+          - IvideonAudioDecoder.swift
     dependencies:
       - package: Starscream
         product: Starscream
