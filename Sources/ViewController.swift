@@ -177,6 +177,7 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         deviceScrollView.heightAnchor.constraint(greaterThanOrEqualToConstant: 260).isActive = true
         startupCheckpoint("buildInterface: список устройств")
 
+        startupCheckpoint("buildInterface: начало карточки климата")
         let climateCard = UIView()
         climateCard.backgroundColor = UIColor(red: 0.025, green: 0.16, blue: 0.17, alpha: 1)
         climateCard.layer.cornerRadius = 14
@@ -196,6 +197,7 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
             label.minimumScaleFactor = 0.8
             label.translatesAutoresizingMaskIntoConstraints = false
         }
+        startupCheckpoint("buildInterface: стиль климата настроен")
         let climateValues = UIStackView(arrangedSubviews: [climateTemperatureLabel, climateHumidityLabel])
         climateValues.axis = .horizontal
         climateValues.alignment = .center
@@ -211,7 +213,8 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
             climateValues.topAnchor.constraint(equalTo: climateCard.topAnchor, constant: 4),
             climateValues.bottomAnchor.constraint(equalTo: climateCard.bottomAnchor, constant: -4)
         ])
-        startupCheckpoint("buildInterface: карточка климата")
+        startupCheckpoint("buildInterface: карточка климата создана")
+        startupCheckpoint("buildInterface: начало карточки погоды")
         let weatherCard = UIView()
         weatherCard.backgroundColor = UIColor(red: 0.035, green: 0.12, blue: 0.20, alpha: 1)
         weatherCard.layer.cornerRadius = 16
@@ -290,13 +293,14 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
             weatherContent.topAnchor.constraint(equalTo: weatherCard.topAnchor, constant: 6),
             weatherContent.bottomAnchor.constraint(equalTo: weatherCard.bottomAnchor, constant: -6)
         ])
+        startupCheckpoint("buildInterface: содержимое погоды создано")
         let climateWeatherStack = UIStackView(arrangedSubviews: [weatherCard, climateCard])
         climateWeatherStack.axis = .vertical
         climateWeatherStack.alignment = .leading
         climateWeatherStack.distribution = .fill
         climateWeatherStack.spacing = 4
         root.addArrangedSubview(climateWeatherStack)
-        startupCheckpoint("buildInterface: карточка погоды")
+        startupCheckpoint("buildInterface: карточка погоды добавлена")
 
         cameraButton = UIButton(type: .custom)
         cameraButton.backgroundColor = UIColor(red: 0.035, green: 0.12, blue: 0.20, alpha: 1)
