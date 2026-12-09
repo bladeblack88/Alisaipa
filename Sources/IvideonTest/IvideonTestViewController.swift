@@ -4,24 +4,24 @@ final class IvideonTestViewController: UIViewController {
     private let titleLabel = UILabel()
     private let statusLabel = UILabel()
 
-    private let playerModes: [(String, IvideonPlayerEngine, IvideonPlaybackMode)] = [
-        ("1 · ТЕКУЩИЙ 0,90×", .sampleBufferPaced, .pace090),
-        ("2 · APPLE БЕЗ ОЖИДАНИЯ", .sampleBufferImmediate, .immediate),
-        ("3 · VIDEOTOOLBOX + METAL", .videoToolboxMetal, .original),
-        ("4 · METAL · ТОЛЬКО СВЕЖИЙ КАДР", .videoToolboxMetalLatest, .original)
+    private let playerModes: [(String, IvideonPlayerEngine, IvideonPlaybackMode, Int?)] = [
+        ("1 · БЕЗ ОГРАНИЧЕНИЯ", .sampleBufferPaced, .pace090, nil),
+        ("2 · ЛИМИТ 120 КАДРОВ", .sampleBufferPaced, .pace090, 120),
+        ("3 · ЛИМИТ 60 КАДРОВ", .sampleBufferPaced, .pace090, 60),
+        ("4 · ЛИМИТ 30 КАДРОВ", .sampleBufferPaced, .pace090, 30)
     ]
 
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = UIColor(red: 0.035, green: 0.055, blue: 0.10, alpha: 1)
 
-        titleLabel.text = "IVIDEON · 4 ВАРИАНТА ПЛЕЕРА"
+        titleLabel.text = "IVIDEON · ОЧЕРЕДЬ КАДРОВ"
         titleLabel.textColor = .white
         titleLabel.font = .systemFont(ofSize: 25, weight: .bold)
         titleLabel.textAlignment = .center
         titleLabel.adjustsFontSizeToFitWidth = true
 
-        statusLabel.text = "Проверь каждый плеер 30–60 секунд. Первые два используют Apple SampleBuffer, третий и четвёртый — отдельный VideoToolbox + Metal. В четвёртом выводится только самый свежий кадр."
+        statusLabel.text = "Во всех четырёх кнопках один и тот же стабильный Apple-плеер 0,90×. Меняется только лимит очереди. Старые кадры удаляются лишь целыми группами от ключевого кадра до следующего ключевого кадра. Проверь каждый режим 1–2 минуты."
         statusLabel.textColor = UIColor(white: 0.85, alpha: 1)
         statusLabel.font = .systemFont(ofSize: 14, weight: .medium)
         statusLabel.textAlignment = .center
@@ -39,18 +39,16 @@ final class IvideonTestViewController: UIViewController {
             row.distribution = .fillEqually
 
             for index in start..<min(start + 3, playerModes.count) {
-                let (title, engine, mode) = playerModes[index]
+                let (title, engine, mode, queueLimit) = playerModes[index]
                 let button = UIButton(type: .system)
                 button.setTitle(title, for: .normal)
                 button.setTitleColor(.white, for: .normal)
                 button.titleLabel?.font = .systemFont(ofSize: 14, weight: .bold)
                 button.titleLabel?.numberOfLines = 2
                 button.titleLabel?.textAlignment = .center
-                button.backgroundColor = engine == .sampleBufferPaced
-                    ? UIColor(red: 0.10, green: 0.48, blue: 0.34, alpha: 1)
-                    : UIColor(red: 0.12, green: 0.32, blue: 0.62, alpha: 1)
+                button.backgroundColor = UIColor(red: 0.10, green: 0.42, blue: 0.34, alpha: 1)
                 button.layer.cornerRadius = 10
-                button.accessibilityIdentifier = engine.rawValue + "|" + mode.rawValue
+                button.accessibilityIdentifier = engine.rawValue + "|" + mode.rawValue + "|" + (queueLimit.map(String.init) ?? "none")
                 button.addTarget(self, action: #selector(openPlaybackMode(_:)), for: .touchUpInside)
                 button.heightAnchor.constraint(equalToConstant: 54).isActive = true
                 row.addArrangedSubview(button)
@@ -96,10 +94,11 @@ final class IvideonTestViewController: UIViewController {
         let parts = (sender.accessibilityIdentifier ?? "").components(separatedBy: "|")
         let engine = IvideonPlayerEngine(rawValue: parts.first ?? "") ?? .sampleBufferPaced
         let mode = parts.count > 1
-            ? (IvideonPlaybackMode.allCases.first(where: { $0.rawValue == parts[1] }) ?? .original)
-            : .original
+            ? (IvideonPlaybackMode.allCases.first(where: { $0.rawValue == parts[1] }) ?? .pace090)
+            : .pace090
+        let queueLimit = parts.count > 2 && parts[2] != "none" ? Int(parts[2]) : nil
         statusLabel.text = "Запущен: \(sender.title(for: .normal) ?? "") · наблюдай 30–60 секунд"
-        let player = IvideonFullscreenViewController(videoCodec: "h264", playbackMode: mode, playerEngine: engine)
+        let player = IvideonFullscreenViewController(videoCodec: "h264", playbackMode: mode, playerEngine: engine, queueLimit: queueLimit)
         player.modalPresentationStyle = .fullScreen
         present(player, animated: true)
     }
