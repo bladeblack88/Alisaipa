@@ -517,8 +517,23 @@ final class IvideonFullscreenViewController: UIViewController, WebSocketDelegate
     private var lastFragmentBytes = 0
     private var pacedFrames: [CMSampleBuffer] = []
     private var pacedPlaybackActive = false
+    private var diagnosticHeadline = "Подключение к Ivideon…"
+    private var diagnosticsTimer: Timer?
+    private var lastFragmentAt: CFTimeInterval?
+    private var lastFragmentGapMs: Double = 0
+    private var maxFragmentGapMs: Double = 0
+    private var lastParseDurationMs: Double = 0
+    private var maxParseDurationMs: Double = 0
+    private var lastMainQueueDelayMs: Double = 0
+    private var maxMainQueueDelayMs: Double = 0
 
     private func updateDiagnostics(_ headline: String) {
+        diagnosticHeadline = headline
+        renderDiagnostics()
+    }
+
+    private func renderDiagnostics() {
+        guard !compactMode else { return }
         let layerState: String
         switch videoLayer.status {
         case .unknown: layerState = "unknown"
@@ -527,7 +542,9 @@ final class IvideonFullscreenViewController: UIViewController, WebSocketDelegate
         @unknown default: layerState = "unknown"
         }
         let layerError = videoLayer.error.map { $0.localizedDescription } ?? "нет"
-        status.text = "\(headline)\nРежим: \(playbackMode.rawValue)\nКодек: \(negotiatedCodec) · init: \(initSegmentBytes) Б\nWebSocket binary: \(binaryMessageCount) · последний пакет: \(lastFragmentBytes) Б\nКадров разобрано: \(parsedSampleCount) · передано экрану: \(enqueuedSampleCount)\nAVSampleBufferDisplayLayer: \(layerState)\nОшибка слоя: \(layerError)"
+        let queueDescription = playbackMode.isPaced ? "Очередь приложения: \(pacedFrames.count)" : "Очередь приложения: отключена"
+        let layerReady = videoLayer.isReadyForMoreMediaData ? "готов" : "занят"
+        status.text = "\(diagnosticHeadline)\nРежим: \(playbackMode.rawValue)\n\(queueDescription) · слой: \(layerReady)\nПакеты: \(binaryMessageCount) · кадров разобрано: \(parsedSampleCount) · отправлено: \(enqueuedSampleCount)\nИнтервал пакетов: \(Int(lastFragmentGapMs)) мс (макс. \(Int(maxFragmentGapMs)))\nРазбор: \(Int(lastParseDurationMs)) мс (макс. \(Int(maxParseDurationMs))) · ожидание main: \(Int(lastMainQueueDelayMs)) мс (макс. \(Int(maxMainQueueDelayMs)))\nAVSampleBufferDisplayLayer: \(layerState) · ошибка: \(layerError)"
     }
 
     override func viewDidLoad() {
@@ -578,6 +595,12 @@ final class IvideonFullscreenViewController: UIViewController, WebSocketDelegate
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         stopped = false
+        diagnosticsTimer?.invalidate()
+        if !compactMode {
+            diagnosticsTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
+                self?.renderDiagnostics()
+            }
+        }
 
         // Не запускаем сетевой видеопоток в тот же момент, когда UIKit
         // впервые показывает главный экран. На старых устройствах это
@@ -590,10 +613,12 @@ final class IvideonFullscreenViewController: UIViewController, WebSocketDelegate
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
+        diagnosticsTimer?.invalidate()
+        diagnosticsTimer = nil
         stop()
     }
 
-    deinit { stop() }
+    deinit { diagnosticsTimer?.invalidate(); stop() }
 
     @objc private func closeTapped() { dismiss(animated: true) }
 
@@ -690,6 +715,13 @@ final class IvideonFullscreenViewController: UIViewController, WebSocketDelegate
     }
 
     private func handleFragment(_ data: Data) {
+        let receivedAt = CACurrentMediaTime()
+        if let previous = lastFragmentAt {
+            lastFragmentGapMs = (receivedAt - previous) * 1000
+            maxFragmentGapMs = max(maxFragmentGapMs, lastFragmentGapMs)
+        }
+        lastFragmentAt = receivedAt
+        let parseStartedAt = CACurrentMediaTime()
         binaryMessageCount += 1
         lastFragmentBytes = data.count
         guard configured else {
@@ -770,8 +802,14 @@ final class IvideonFullscreenViewController: UIViewController, WebSocketDelegate
                 timestamp += UInt64(sample.duration)
             }
             nextDecodeTime = timestamp
+            lastParseDurationMs = (CACurrentMediaTime() - parseStartedAt) * 1000
+            maxParseDurationMs = max(maxParseDurationMs, lastParseDurationMs)
+            let mainQueueScheduledAt = CACurrentMediaTime()
 
             DispatchQueue.main.async {
+                let queueDelay = (CACurrentMediaTime() - mainQueueScheduledAt) * 1000
+                self.lastMainQueueDelayMs = queueDelay
+                self.maxMainQueueDelayMs = max(self.maxMainQueueDelayMs, queueDelay)
                 if self.videoLayer.status == .failed { self.videoLayer.flush() }
 
                 // Three diagnostic modes feed frames immediately, without batching.
@@ -827,6 +865,8 @@ final class IvideonFullscreenViewController: UIViewController, WebSocketDelegate
 
     private func stop() {
         stopped = true
+        diagnosticsTimer?.invalidate()
+        diagnosticsTimer = nil
         socket?.disconnect()
         socket = nil
         videoLayer.flush()
