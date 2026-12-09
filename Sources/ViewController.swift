@@ -198,13 +198,17 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
             label.translatesAutoresizingMaskIntoConstraints = false
         }
         startupCheckpoint("buildInterface: стиль климата настроен")
+        startupCheckpoint("buildInterface: перед созданием climateValues")
         let climateValues = UIStackView(arrangedSubviews: [climateTemperatureLabel, climateHumidityLabel])
+        startupCheckpoint("buildInterface: climateValues создан")
         climateValues.axis = .horizontal
         climateValues.alignment = .center
         climateValues.distribution = .fillEqually
         climateValues.spacing = 8
         climateValues.translatesAutoresizingMaskIntoConstraints = false
         climateCard.addSubview(climateValues)
+        startupCheckpoint("buildInterface: climateValues добавлен")
+        startupCheckpoint("buildInterface: перед ограничениями климата")
         NSLayoutConstraint.activate([
             climateCard.heightAnchor.constraint(equalToConstant: 58),
             climateCard.widthAnchor.constraint(equalTo: root.widthAnchor, multiplier: 0.5),
@@ -213,9 +217,11 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
             climateValues.topAnchor.constraint(equalTo: climateCard.topAnchor, constant: 4),
             climateValues.bottomAnchor.constraint(equalTo: climateCard.bottomAnchor, constant: -4)
         ])
+        startupCheckpoint("buildInterface: ограничения климата активированы")
         startupCheckpoint("buildInterface: карточка климата создана")
         startupCheckpoint("buildInterface: начало карточки погоды")
         let weatherCard = UIView()
+        startupCheckpoint("buildInterface: weatherCard создана")
         weatherCard.backgroundColor = UIColor(red: 0.035, green: 0.12, blue: 0.20, alpha: 1)
         weatherCard.layer.cornerRadius = 16
         weatherCard.layer.borderWidth = 1.2
@@ -259,6 +265,7 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         weatherHumidityLabel.textColor = UIColor(red: 0.65, green: 0.84, blue: 1, alpha: 1)
         weatherHumidityLabel.font = UIFont.systemFont(ofSize: 11, weight: .semibold)
         weatherHumidityLabel.textAlignment = .center
+        startupCheckpoint("buildInterface: подписи погоды настроены")
 
         let temperatureColumn = UIStackView(arrangedSubviews: [temperatureCaption, weatherTemperatureLabel])
         temperatureColumn.axis = .vertical
