@@ -21,7 +21,7 @@ final class IvideonTestViewController: UIViewController {
         titleLabel.textAlignment = .center
         titleLabel.adjustsFontSizeToFitWidth = true
 
-        statusLabel.text = "Проверь каждый плеер 30–60 секунд. Первые два используют Apple SampleBuffer, третьий и четвёртый — отдельный VideoToolbox + Metal. В четвёртом выводится только самый свежий кадр."
+        statusLabel.text = "Проверь каждый плеер 30–60 секунд. Первые два используют Apple SampleBuffer, третий и четвёртый — отдельный VideoToolbox + Metal. В четвёртом выводится только самый свежий кадр."
         statusLabel.textColor = UIColor(white: 0.85, alpha: 1)
         statusLabel.font = .systemFont(ofSize: 14, weight: .medium)
         statusLabel.textAlignment = .center
