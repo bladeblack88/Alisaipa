@@ -139,10 +139,11 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         editButton.heightAnchor.constraint(equalToConstant: 34).isActive = true
         editButton.addTarget(self, action: #selector(editButtonTapped), for: .touchUpInside)
 
-        let sectionBar = UIStackView(arrangedSubviews: [editButton])
+        let sectionSpacer = UIView()
+        let sectionBar = UIStackView(arrangedSubviews: [sectionSpacer, editButton])
         sectionBar.axis = .horizontal
         sectionBar.alignment = .center
-        sectionBar.distribution = .equalSpacing
+        sectionBar.distribution = .fill
         root.addArrangedSubview(sectionBar)
         startupCheckpoint("buildInterface: верхняя панель")
 
