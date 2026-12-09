@@ -1,12 +1,11 @@
-name: Build Ivideon Test for iPad
+name: Build Ivideon Motion Test for iPad
 
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [test/motion-detection]
     paths:
       - "Sources/IvideonTest/**"
-      - "Sources/IvideonAPI.swift"
       - "project.yml"
       - ".github/workflows/ivideon-test.yml"
 
@@ -15,7 +14,6 @@ permissions:
 
 jobs:
   build:
-    # Try the newer hosted macOS pool after repeated macos-14 allocation failures.
     runs-on: macos-26
     timeout-minutes: 45
     steps:
@@ -71,15 +69,15 @@ jobs:
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
         with:
-          name: IVIDEON-TEST-IPA
+          name: IVIDEON-MOTION-TEST-IPA
           path: build/IvideonTest.ipa
           retention-days: 30
 
       - name: Publish test IPA
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ivideon-test-latest
-          name: Ivideon Test для iPad
+          tag_name: ivideon-motion-test-latest
+          name: Ivideon Motion Test для iPad
           body: |
             Отдельная тестовая fakesigned IPA для jailbroken iPad.
             Для установки требуется AppSync Unified.
