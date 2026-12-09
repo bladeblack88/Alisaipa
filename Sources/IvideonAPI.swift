@@ -446,9 +446,10 @@ private final class IvideonMP4Decoder {
 }
 
 enum IvideonPlaybackMode: String, CaseIterable {
-    case original = "Обычные метки времени"
-    case rebased = "Плавный · новая шкала времени"
-    case immediate = "Максимально быстро · без ожидания"
+    case original = "Обычные метки времени · без буфера"
+    case rebased = "Новая шкала времени · без буфера"
+    case immediate = "Показывать сразу · игнорировать время"
+    case paced = "Буфер 4 с · подавать кадры по одному"
 }
 
 final class IvideonFullscreenViewController: UIViewController, WebSocketDelegate {
@@ -485,6 +486,8 @@ final class IvideonFullscreenViewController: UIViewController, WebSocketDelegate
     private var pendingVideoFrames: [CMSampleBuffer] = []
     private var pendingBufferSeconds: Double = 0
     private var playbackBufferStarted = false
+    private var pacedFrames: [CMSampleBuffer] = []
+    private var pacedPlaybackActive = false
 
     private func updateDiagnostics(_ headline: String) {
         let layerState: String
@@ -635,9 +638,14 @@ final class IvideonFullscreenViewController: UIViewController, WebSocketDelegate
             DispatchQueue.main.async {
                 self.videoLayer.flush()
                 self.pendingVideoFrames.removeAll(keepingCapacity: true)
+                self.pacedFrames.removeAll(keepingCapacity: true)
                 self.pendingBufferSeconds = 0
                 self.playbackBufferStarted = false
-                self.updateDiagnostics("Init-сегмент H.264 разобран · накапливаю буфер 4 секунды")
+                self.pacedPlaybackActive = false
+                let description = self.playbackMode == .paced
+                    ? "Init-сегмент H.264 разобран · накапливаю 4 секунды"
+                    : "Init-сегмент H.264 разобран · режим без буфера"
+                self.updateDiagnostics(description)
             }
         } catch {
             DispatchQueue.main.async { self.updateDiagnostics("Ошибка init-сегмента: \(error.localizedDescription)") }
@@ -660,7 +668,7 @@ final class IvideonFullscreenViewController: UIViewController, WebSocketDelegate
             parsedSampleCount += samples.count
             if firstDecodeTime == nil { firstDecodeTime = decodeTime }
             let playbackStart = firstDecodeTime ?? decodeTime
-            let adjustedDecodeTime = playbackMode == .rebased ? (decodeTime >= playbackStart ? decodeTime - playbackStart : 0) : decodeTime
+            let adjustedDecodeTime = (playbackMode == .rebased || playbackMode == .paced) ? (decodeTime >= playbackStart ? decodeTime - playbackStart : 0) : decodeTime
             var timestamp = adjustedDecodeTime
             var readySamples: [(CMSampleBuffer, Bool)] = []
             for sample in samples {
@@ -726,40 +734,58 @@ final class IvideonFullscreenViewController: UIViewController, WebSocketDelegate
             }
             nextDecodeTime = timestamp
 
-            // First accumulate four seconds of media, then start feeding the
-            // display layer. This gives bursty WebSocket delivery room to smooth
-            // short network/server gaps without dropping inter frames.
             DispatchQueue.main.async {
                 if self.videoLayer.status == .failed { self.videoLayer.flush() }
+
+                // Three diagnostic modes feed frames immediately, without batching.
+                // This isolates timestamp handling from the buffering strategy.
+                if self.playbackMode != .paced {
+                    for (frame, _) in readySamples {
+                        self.videoLayer.enqueue(frame)
+                        self.enqueuedSampleCount += 1
+                    }
+                    self.updateDiagnostics("Кадры передаются сразу · без накопления")
+                    return
+                }
+
+                // Paced mode keeps a real queue. After 4 seconds are accumulated,
+                // frames are submitted one-by-one using their media durations.
                 for (frame, _) in readySamples {
-                    self.pendingVideoFrames.append(frame)
+                    self.pacedFrames.append(frame)
                     let duration = CMTimeGetSeconds(CMSampleBufferGetDuration(frame))
                     if duration.isFinite && duration > 0 {
                         self.pendingBufferSeconds += duration
                     }
                 }
-
-                if !self.playbackBufferStarted && self.pendingBufferSeconds < self.prebufferTargetSeconds {
-                    self.updateDiagnostics("Накопление видеобуфера · ждём 4 секунды кадров")
-                    return
-                }
-
-                if !self.playbackBufferStarted {
+                if !self.pacedPlaybackActive {
+                    guard self.pendingBufferSeconds >= self.prebufferTargetSeconds else {
+                        self.updateDiagnostics("Накопление буфера · \(String(format: "%.1f", self.pendingBufferSeconds))/4.0 с")
+                        return
+                    }
+                    self.pacedPlaybackActive = true
                     self.playbackBufferStarted = true
+                    self.playNextPacedFrame()
+                } else {
+                    self.updateDiagnostics("Плавная подача · в очереди \(self.pacedFrames.count) кадров")
                 }
-
-                let framesToEnqueue = self.pendingVideoFrames
-                self.pendingVideoFrames.removeAll(keepingCapacity: true)
-                self.pendingBufferSeconds = 0
-
-                for frame in framesToEnqueue {
-                    self.videoLayer.enqueue(frame)
-                    self.enqueuedSampleCount += 1
-                }
-                self.updateDiagnostics("Буфер запущен · кадры переданы видеослою")
             }
         } catch {
             DispatchQueue.main.async { self.updateDiagnostics("Ошибка разбора видеопакета: \(error.localizedDescription)") }
+        }
+    }
+
+    private func playNextPacedFrame() {
+        guard !stopped, pacedPlaybackActive, !pacedFrames.isEmpty else {
+            updateDiagnostics("Буфер пуст · ждём следующие кадры")
+            return
+        }
+        let frame = pacedFrames.removeFirst()
+        videoLayer.enqueue(frame)
+        enqueuedSampleCount += 1
+        let seconds = CMTimeGetSeconds(CMSampleBufferGetDuration(frame))
+        let delay = seconds.isFinite && seconds > 0 ? min(max(seconds, 0.005), 0.25) : 1.0 / 25.0
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+            self?.playNextPacedFrame()
         }
     }
 
@@ -774,7 +800,9 @@ final class IvideonFullscreenViewController: UIViewController, WebSocketDelegate
         socket = nil
         videoLayer.flush()
         pendingVideoFrames.removeAll(keepingCapacity: false)
+        pacedFrames.removeAll(keepingCapacity: false)
         pendingBufferSeconds = 0
         playbackBufferStarted = false
+        pacedPlaybackActive = false
     }
 }
