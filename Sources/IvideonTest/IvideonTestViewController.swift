@@ -5,10 +5,14 @@ final class IvideonTestViewController: UIViewController {
     private let statusLabel = UILabel()
 
     private let playbackModes: [(String, IvideonPlaybackMode)] = [
-        ("ТЕСТ 1 · БЕЗ БУФЕРА", .original),
-        ("ТЕСТ 2 · НОВАЯ ШКАЛА ВРЕМЕНИ", .rebased),
-        ("ТЕСТ 3 · ПОКАЗЫВАТЬ СРАЗУ", .immediate),
-        ("ТЕСТ 4 · ПЛАВНАЯ ПОДАЧА БЕЗ БУФЕРА", .paced)
+        ("ТЕСТ 1 · ПОДАЧА 0,50×", .pace050),
+        ("ТЕСТ 2 · ПОДАЧА 0,65×", .pace065),
+        ("ТЕСТ 3 · ПОДАЧА 0,80×", .pace080),
+        ("ТЕСТ 4 · ПОДАЧА 0,90×", .pace090),
+        ("ТЕСТ 5 · ПОДАЧА 1,00×", .pace100),
+        ("ТЕСТ 6 · ПОДАЧА 1,10×", .pace110),
+        ("ТЕСТ 7 · ПОДАЧА 1,25×", .pace125),
+        ("ТЕСТ 8 · ПОДАЧА 1,50×", .pace150)
     ]
 
     override func viewDidLoad() {
@@ -20,7 +24,7 @@ final class IvideonTestViewController: UIViewController {
         titleLabel.font = .systemFont(ofSize: 27, weight: .bold)
         titleLabel.textAlignment = .center
 
-        statusLabel.text = "Выбери режим воспроизведения H.264"
+        statusLabel.text = "Выбери скорость подачи кадров H.264"
         statusLabel.textColor = UIColor(white: 0.85, alpha: 1)
         statusLabel.font = .systemFont(ofSize: 16, weight: .medium)
         statusLabel.textAlignment = .center
@@ -28,7 +32,7 @@ final class IvideonTestViewController: UIViewController {
 
         let modeStack = UIStackView()
         modeStack.axis = .vertical
-        modeStack.spacing = 12
+        modeStack.spacing = 7
 
         for (title, mode) in playbackModes {
             let button = UIButton(type: .system)
@@ -39,14 +43,14 @@ final class IvideonTestViewController: UIViewController {
             button.layer.cornerRadius = 12
             button.accessibilityIdentifier = mode.rawValue
             button.addTarget(self, action: #selector(openPlaybackMode(_:)), for: .touchUpInside)
-            button.heightAnchor.constraint(equalToConstant: 54).isActive = true
+            button.heightAnchor.constraint(equalToConstant: 48).isActive = true
             modeStack.addArrangedSubview(button)
         }
 
         let stack = UIStackView(arrangedSubviews: [titleLabel, statusLabel, modeStack])
         stack.axis = .vertical
         stack.alignment = .fill
-        stack.spacing = 22
+        stack.spacing = 14
         stack.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(stack)
 
@@ -68,6 +72,6 @@ final class IvideonTestViewController: UIViewController {
 
     func showLaunchMessage() {
         loadViewIfNeeded()
-        statusLabel.text = "Выбери один из четырёх режимов"
+        statusLabel.text = "Выбери один из восьми режимов подачи"
     }
 }
