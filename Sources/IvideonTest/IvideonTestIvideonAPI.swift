@@ -4,6 +4,7 @@ import CoreMedia
 import Starscream
 import VideoToolbox
 import CoreVideo
+import AudioToolbox
 
 
 // Локальный анализ декодированных кадров: кадры не отправляются на сторонние сервисы.
@@ -788,9 +789,15 @@ final class IvideonFullscreenViewController: UIViewController, WebSocketDelegate
             motionDetector = nil
             if let format = decoder.formatDescription {
                 motionDetector = MotionDetector(formatDescription: format) { [weak self] active in
-                    self?.motionLamp.backgroundColor = active
+                    guard let self = self else { return }
+                    self.motionLamp.backgroundColor = active
                         ? UIColor(red: 0.12, green: 0.88, blue: 0.28, alpha: 1)
                         : UIColor(white: 0.45, alpha: 1)
+
+                    // Короткий системный звук только при переходе в состояние движения.
+                    if active {
+                        AudioServicesPlaySystemSound(1104)
+                    }
                 }
             }
             configured = true
