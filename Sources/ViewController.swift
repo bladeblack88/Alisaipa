@@ -78,7 +78,7 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
             }
             self.refreshDevices()
             self.refreshWeather()
-            self.refreshTimer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
+            self.refreshTimer = Timer.scheduledTimer(withTimeInterval: 8, repeats: true) { [weak self] _ in
                 self?.refreshDevices()
             }
             self.weatherRefreshTimer = Timer.scheduledTimer(withTimeInterval: 10800, repeats: true) { [weak self] _ in
@@ -231,7 +231,7 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         weatherLabel.minimumScaleFactor = 0.8
 
         weatherIconLabel.text = "☁️"
-        weatherIconLabel.font = UIFont.systemFont(ofSize: 66)
+        weatherIconLabel.font = UIFont.systemFont(ofSize: 84)
         weatherIconLabel.textAlignment = .center
         weatherIconLabel.contentMode = .center
         weatherIconLabel.translatesAutoresizingMaskIntoConstraints = false
@@ -346,7 +346,7 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         cameraButton.addSubview(liveLabel)
         NSLayoutConstraint.activate([
             liveLabel.leadingAnchor.constraint(equalTo: cameraButton.leadingAnchor, constant: 9),
-            liveLabel.topAnchor.constraint(equalTo: cameraButton.topAnchor, constant: 8)
+            liveLabel.bottomAnchor.constraint(equalTo: cameraButton.bottomAnchor, constant: -9)
         ])
 
 
