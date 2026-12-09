@@ -15,9 +15,7 @@ targets:
       - path: Sources
         excludes:
           - IvideonTest/**
-    dependencies:
-      - package: Starscream
-        product: Starscream
+          - IvideonAPI.swift
     info:
       path: Supporting/Info.plist
     settings:
