@@ -331,34 +331,60 @@ private final class IvideonMP4Decoder {
             let end = position + Int(sampleSize)
             let raw = fragment.subdata(in: position..<end)
             position = end
-            let avcc: Data
-            if isLengthPrefixedSample(raw) {
-                // A single MP4 sample may contain several length-prefixed NAL units.
-                // Checking only the first length corrupts every multi-NAL frame.
-                avcc = raw
-            } else {
-                var converted = Data()
-                var length = UInt32(raw.count).bigEndian
-                withUnsafeBytes(of: &length) { converted.append(contentsOf: $0) }
-                converted.append(raw)
-                avcc = converted
-            }
+            let avcc = try normalizeH264Sample(raw)
             result.append(VideoSample(bytes: avcc, duration: sample.duration,
                                       compositionOffset: sample.compositionOffset, isSync: sample.isSync))
         }
         return (decodeTime, result)
     }
 
-    private func isLengthPrefixedSample(_ data: Data) -> Bool {
-        guard data.count >= 5 else { return false }
-        var offset = 0
-        while offset + 4 <= data.count {
-            guard let length = uint32(data, offset), length > 0 else { return false }
-            let next = offset + 4 + Int(length)
-            guard next <= data.count else { return false }
-            offset = next
+    // Match the Android player's normalizeFragmentSamples() behavior:
+    // validate AVC NAL headers and guarantee 4-byte length-prefixed AVCC data.
+    // A sample can contain either one raw NAL or several already-prefixed NALs.
+    private func normalizeH264Sample(_ data: Data) throws -> Data {
+        guard !data.isEmpty else { throw failure("Пустой H.264 sample") }
+
+        func isValidNALHeader(at offset: Int) -> Bool {
+            guard offset >= 0, offset < data.count else { return false }
+            let header = data[offset]
+            let forbiddenZeroBit = (header & 0x80) != 0
+            let nalType = header & 0x1f
+            return !forbiddenZeroBit && nalType >= 1 && nalType <= 23
         }
-        return offset == data.count
+
+        // First accept a complete sequence of 4-byte length-prefixed NAL units,
+        // but only when every NAL header is valid (not merely the first length).
+        var offset = 0
+        var nalRanges: [Range<Int>] = []
+        var lengthPrefixed = true
+        while offset + 4 <= data.count {
+            guard let length = uint32(data, offset), length > 0 else {
+                lengthPrefixed = false
+                break
+            }
+            let start = offset + 4
+            let end = start + Int(length)
+            guard end <= data.count, isValidNALHeader(at: start) else {
+                lengthPrefixed = false
+                break
+            }
+            nalRanges.append(start..<end)
+            offset = end
+        }
+        if lengthPrefixed && offset == data.count && !nalRanges.isEmpty {
+            return data
+        }
+
+        // Ivideon commonly sends one unprefixed AVC NAL per MP4 sample.
+        // Do not mistake Annex-B start codes or malformed data for a raw NAL.
+        guard isValidNALHeader(at: 0) else {
+            throw failure("Некорректный H.264 NAL: нет допустимого заголовка")
+        }
+        var converted = Data()
+        var length = UInt32(data.count).bigEndian
+        withUnsafeBytes(of: &length) { converted.append(contentsOf: $0) }
+        converted.append(data)
+        return converted
     }
 
     private func findBox(type: String, in data: Data) -> MP4Box? {
