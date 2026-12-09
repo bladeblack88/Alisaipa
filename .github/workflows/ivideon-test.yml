@@ -1,9 +1,9 @@
-name: Build Ivideon Player Engines for iPad
+name: Build Ivideon Queue Control Test for iPad
 
 on:
   workflow_dispatch:
   push:
-    branches: [test/stream-diagnostics, test/player-engines]
+    branches: [test/stream-diagnostics, test/player-engines, test/queue-control]
     paths:
       - "Sources/IvideonTest/**"
       - "Sources/IvideonAPI.swift"
@@ -71,19 +71,19 @@ jobs:
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
         with:
-          name: IVIDEON-PLAYER-ENGINES-IPA
+          name: IVIDEON-QUEUE-CONTROL-IPA
           path: build/IvideonTest.ipa
           retention-days: 30
 
       - name: Publish test IPA
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ivideon-player-engines-latest
-          name: Ivideon Player Engines для iPad
+          tag_name: ivideon-queue-control-latest
+          name: Ivideon Queue Control для iPad
           body: |
-            Отдельная тестовая IPA с четырьмя вариантами видеоплеера для jailbroken iPad.
-            Для установки требуется AppSync Unified.
-            Минимальная версия iOS: 12.0. Тестовая ветка: test/player-engines.
+            Отдельная тестовая IPA с четырьмя настройками безопасного ограничения очереди Apple SampleBuffer 0,90× для jailbroken iPad.
+            Кадры удаляются только целыми GOP на границе ключевых кадров.
+            Для установки требуется AppSync Unified. Минимальная версия iOS: 12.0. Тестовая ветка: test/queue-control.
             API key передаётся через GitHub Actions secret IVIDEON_API_KEY.
           files: build/IvideonTest.ipa
           overwrite_files: true
