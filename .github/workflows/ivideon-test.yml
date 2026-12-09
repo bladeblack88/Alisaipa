@@ -1,9 +1,9 @@
-name: Build Ivideon Stream Diagnostics for iPad
+name: Build Ivideon Player Engines for iPad
 
 on:
   workflow_dispatch:
   push:
-    branches: [test/stream-diagnostics]
+    branches: [test/stream-diagnostics, test/player-engines]
     paths:
       - "Sources/IvideonTest/**"
       - "Sources/IvideonAPI.swift"
@@ -71,17 +71,17 @@ jobs:
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
         with:
-          name: IVIDEON-STREAM-DIAGNOSTICS-IPA
+          name: IVIDEON-PLAYER-ENGINES-IPA
           path: build/IvideonTest.ipa
           retention-days: 30
 
       - name: Publish test IPA
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ivideon-stream-diagnostics-latest
-          name: Ivideon Stream Diagnostics для iPad
+          tag_name: ivideon-player-engines-latest
+          name: Ivideon Player Engines для iPad
           body: |
-            Отдельная диагностическая fakesigned IPA для jailbroken iPad.
+            Отдельная тестовая IPA с четырьмя вариантами видеоплеера для jailbroken iPad.
             Для установки требуется AppSync Unified.
             Минимальная версия iOS: 12.0.
             API key передаётся через GitHub Actions secret IVIDEON_API_KEY.
