@@ -78,8 +78,8 @@ jobs:
       - name: Publish test IPA
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ivideon-queue-control-latest
-          name: Ivideon Queue Control для iPad
+          tag_name: ivideon-queue-control-v2
+          name: Ivideon Queue Control v2 для iPad
           body: |
             Отдельная тестовая IPA с четырьмя настройками безопасного ограничения очереди Apple SampleBuffer 0,90× для jailbroken iPad.
             Кадры удаляются только целыми GOP на границе ключевых кадров.
