@@ -17,14 +17,14 @@ final class IvideonAPI {
         session = URLSession(configuration: config)
     }
 
-    func liveStreamURL(videoCodec: String = "h264", completion: @escaping (Result<URL, Error>) -> Void) {
+    func liveStreamURL(videoCodec: String = "h264", audioEnabled: Bool = true, completion: @escaping (Result<URL, Error>) -> Void) {
         guard let key = Bundle.main.object(forInfoDictionaryKey: "IvideonAPIKey") as? String,
               !key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             completion(.failure(error("Не задан ключ Ivideon. Проверьте Secret IVIDEON_API_KEY в GitHub.")))
             return
         }
         if let token = cachedToken {
-            requestLiveURL(token: token, videoCodec: videoCodec) { [weak self] result in
+            requestLiveURL(token: token, videoCodec: videoCodec, audioEnabled: audioEnabled) { [weak self] result in
                 if case .failure = result { self?.cachedToken = nil }
                 completion(result)
             }
@@ -33,7 +33,7 @@ final class IvideonAPI {
                 switch result {
                 case .success(let token):
                     self?.cachedToken = token
-                    self?.requestLiveURL(token: token, videoCodec: videoCodec, completion: completion)
+                    self?.requestLiveURL(token: token, videoCodec: videoCodec, audioEnabled: audioEnabled, completion: completion)
                 case .failure(let failure): completion(.failure(failure))
                 }
             }
@@ -99,16 +99,18 @@ final class IvideonAPI {
         return nil
     }
 
-    private func requestLiveURL(token: String, videoCodec: String, completion: @escaping (Result<URL, Error>) -> Void) {
+    private func requestLiveURL(token: String, videoCodec: String, audioEnabled: Bool, completion: @escaping (Result<URL, Error>) -> Void) {
         var components = URLComponents(url: base.appendingPathComponent("cameras").appendingPathComponent(cameraID).appendingPathComponent("live_stream"), resolvingAgainstBaseURL: false)!
         components.queryItems = [
             URLQueryItem(name: "op", value: "GET"),
             URLQueryItem(name: "access_token", value: token),
             URLQueryItem(name: "q", value: "2"),
             URLQueryItem(name: "video_codecs", value: videoCodec),
-            URLQueryItem(name: "audio_codecs", value: "aac,mp3,pcma,pcmu"),
             URLQueryItem(name: "format", value: "ws-fmp4")
         ]
+        if audioEnabled {
+            components.queryItems?.append(URLQueryItem(name: "audio_codecs", value: "aac,mp3,pcma,pcmu"))
+        }
         var request = URLRequest(url: components.url!)
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         request.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
@@ -504,14 +506,16 @@ final class IvideonFullscreenViewController: UIViewController, WebSocketDelegate
     private let playbackMode: IvideonPlaybackMode
     private let playerEngine: IvideonPlayerEngine
     private let queueLimit: Int?
+    private let audioEnabled: Bool
     private let compactMode: Bool
 
     init(videoCodec: String = "h264", playbackMode: IvideonPlaybackMode = .original,
-         playerEngine: IvideonPlayerEngine = .sampleBufferPaced, compactMode: Bool = false, queueLimit: Int? = nil) {
+         playerEngine: IvideonPlayerEngine = .sampleBufferPaced, compactMode: Bool = false, queueLimit: Int? = nil, audioEnabled: Bool = true) {
         self.preferredVideoCodec = videoCodec
         self.playbackMode = playbackMode
         self.playerEngine = playerEngine
         self.queueLimit = queueLimit
+        self.audioEnabled = audioEnabled
         self.compactMode = compactMode
         super.init(nibName: nil, bundle: nil)
     }
@@ -521,6 +525,7 @@ final class IvideonFullscreenViewController: UIViewController, WebSocketDelegate
         self.playbackMode = .original
         self.playerEngine = .sampleBufferPaced
         self.queueLimit = nil
+        self.audioEnabled = true
         self.compactMode = false
         super.init(coder: coder)
     }
@@ -539,6 +544,7 @@ final class IvideonFullscreenViewController: UIViewController, WebSocketDelegate
     private var negotiatedCodec = "не получен"
     private var initSegmentBytes = 0
     private var binaryMessageCount = 0
+    private var otherTrackPacketCount = 0
     private var parsedSampleCount = 0
     private var enqueuedSampleCount = 0
     private var lastFragmentBytes = 0
@@ -581,7 +587,7 @@ final class IvideonFullscreenViewController: UIViewController, WebSocketDelegate
         let queueDescription = playbackMode.isPaced && !playerEngine.usesVideoToolbox ? "Очередь: \(pacedFrames.count) (\(queuePolicy), пик \(peakQueueDepth)) · удалено GOP-кадров: \(droppedQueuedFrames)" : "Очередь приложения: отключена"
         let layerReady = videoLayer.isReadyForMoreMediaData ? "готов" : "занят"
         let metalQueue = metalRenderer.map { " · очередь Metal: \($0.pendingFrameCount)" } ?? ""
-        status.text = "\(diagnosticHeadline)\nПлеер: \(playerEngine.rawValue)\nРежим: \(playbackMode.rawValue)\n\(queueDescription) · слой: \(layerReady)\nПакеты: \(binaryMessageCount) · кадров разобрано: \(parsedSampleCount) · отправлено: \(enqueuedSampleCount) · VT декодировано: \(videoToolboxFrameCount)\(metalQueue)\nИнтервал пакетов: \(Int(lastFragmentGapMs)) мс (макс. \(Int(maxFragmentGapMs)))\nРазбор: \(Int(lastParseDurationMs)) мс (макс. \(Int(maxParseDurationMs))) · ожидание main: \(Int(lastMainQueueDelayMs)) мс (макс. \(Int(maxMainQueueDelayMs)))\nAVSampleBufferDisplayLayer: \(layerState) · ошибка: \(layerError)"
+        status.text = "\(diagnosticHeadline)\nПлеер: \(playerEngine.rawValue)\nРежим: \(playbackMode.rawValue)\n\(queueDescription) · слой: \(layerReady)\nПакеты: \(binaryMessageCount) · другие дорожки (аудио?): \(otherTrackPacketCount) · кадров разобрано: \(parsedSampleCount) · отправлено: \(enqueuedSampleCount) · VT декодировано: \(videoToolboxFrameCount)\(metalQueue)\nИнтервал пакетов: \(Int(lastFragmentGapMs)) мс (макс. \(Int(maxFragmentGapMs)))\nРазбор: \(Int(lastParseDurationMs)) мс (макс. \(Int(maxParseDurationMs))) · ожидание main: \(Int(lastMainQueueDelayMs)) мс (макс. \(Int(maxMainQueueDelayMs)))\nAVSampleBufferDisplayLayer: \(layerState) · ошибка: \(layerError)"
     }
 
     override func viewDidLoad() {
@@ -676,7 +682,7 @@ final class IvideonFullscreenViewController: UIViewController, WebSocketDelegate
         guard !stopped, !reconnecting else { return }
         reconnecting = true
         status.text = "Получение адреса видеопотока…"
-        IvideonAPI.shared.liveStreamURL(videoCodec: preferredVideoCodec) { [weak self] result in
+        IvideonAPI.shared.liveStreamURL(videoCodec: preferredVideoCodec, audioEnabled: audioEnabled) { [weak self] result in
             DispatchQueue.main.async {
                 guard let self = self, !self.stopped else { return }
                 self.reconnecting = false
@@ -792,7 +798,7 @@ final class IvideonFullscreenViewController: UIViewController, WebSocketDelegate
         }
         do {
             guard let parsed = try decoder.samples(from: data) else {
-                DispatchQueue.main.async { self.updateDiagnostics("Пакет пропущен (другая дорожка, вероятно аудио)") }
+                otherTrackPacketCount += 1
                 return
             }
             let (decodeTime, samples) = parsed
