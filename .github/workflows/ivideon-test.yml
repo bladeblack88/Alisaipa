@@ -1,4 +1,5 @@
 name: Build Ivideon Audio Isolation Test for iPad
+# Isolated diagnostic build; does not alter MY HOME app target.
 
 on:
   workflow_dispatch:
