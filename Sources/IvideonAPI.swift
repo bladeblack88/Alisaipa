@@ -250,6 +250,17 @@ private final class IvideonMP4Decoder {
         formatDescription = desc
     }
 
+    func fragmentTrackID(in fragment: Data) -> UInt32? {
+        let top = boxes(in: fragment, range: 0..<fragment.count)
+        guard let moof = top.first(where: { $0.type == "moof" }) else { return nil }
+        for traf in boxes(in: fragment, range: moof.payload..<moof.end) where traf.type == "traf" {
+            if let tfhd = boxes(in: fragment, range: traf.payload..<traf.end).first(where: { $0.type == "tfhd" }) {
+                return uint32(fragment, tfhd.payload + 4)
+            }
+        }
+        return nil
+    }
+
     func samples(from fragment: Data) throws -> (UInt64, [VideoSample])? {
         let top = boxes(in: fragment, range: 0..<fragment.count)
         guard let moof = top.first(where: { $0.type == "moof" }),
@@ -579,6 +590,7 @@ final class IvideonFullscreenViewController: UIViewController, WebSocketDelegate
     private var initSegmentBytes = 0
     private var binaryMessageCount = 0
     private var otherTrackPacketCount = 0
+    private var audioFragmentPacketCount = 0
     private var parsedSampleCount = 0
     private var enqueuedSampleCount = 0
     private var lastFragmentBytes = 0
@@ -622,7 +634,7 @@ final class IvideonFullscreenViewController: UIViewController, WebSocketDelegate
         let layerReady = videoLayer.isReadyForMoreMediaData ? "готов" : "занят"
         let metalQueue = metalRenderer.map { " · очередь Metal: \($0.pendingFrameCount)" } ?? ""
         let tracks = decoder.trackSummary.isEmpty ? "дорожки не определены" : decoder.trackSummary.joined(separator: " | ")
-        status.text = "\(diagnosticHeadline)\nДорожки MP4: \(tracks)\nПлеер: \(playerEngine.rawValue)\nРежим: \(playbackMode.rawValue)\n\(queueDescription) · слой: \(layerReady)\nПакеты: \(binaryMessageCount) · другие дорожки (аудио?): \(otherTrackPacketCount) · кадров разобрано: \(parsedSampleCount) · отправлено: \(enqueuedSampleCount) · VT декодировано: \(videoToolboxFrameCount)\(metalQueue)\nИнтервал пакетов: \(Int(lastFragmentGapMs)) мс (макс. \(Int(maxFragmentGapMs)))\nРазбор: \(Int(lastParseDurationMs)) мс (макс. \(Int(maxParseDurationMs))) · ожидание main: \(Int(lastMainQueueDelayMs)) мс (макс. \(Int(maxMainQueueDelayMs)))\nAVSampleBufferDisplayLayer: \(layerState) · ошибка: \(layerError)"
+        status.text = "\(diagnosticHeadline)\nДорожки MP4: \(tracks)\nПлеер: \(playerEngine.rawValue)\nРежим: \(playbackMode.rawValue)\n\(queueDescription) · слой: \(layerReady)\nПакеты: \(binaryMessageCount) · аудио-пакеты: \(audioFragmentPacketCount) · другие дорожки: \(otherTrackPacketCount) · кадров разобрано: \(parsedSampleCount) · отправлено: \(enqueuedSampleCount) · VT декодировано: \(videoToolboxFrameCount)\(metalQueue)\nИнтервал пакетов: \(Int(lastFragmentGapMs)) мс (макс. \(Int(maxFragmentGapMs)))\nРазбор: \(Int(lastParseDurationMs)) мс (макс. \(Int(maxParseDurationMs))) · ожидание main: \(Int(lastMainQueueDelayMs)) мс (макс. \(Int(maxMainQueueDelayMs)))\nAVSampleBufferDisplayLayer: \(layerState) · ошибка: \(layerError)"
     }
 
     override func viewDidLoad() {
@@ -834,6 +846,9 @@ final class IvideonFullscreenViewController: UIViewController, WebSocketDelegate
         do {
             guard let parsed = try decoder.samples(from: data) else {
                 otherTrackPacketCount += 1
+                if let trackID = decoder.fragmentTrackID(in: data), decoder.audioTrackIDs.contains(trackID) {
+                    audioFragmentPacketCount += 1
+                }
                 return
             }
             let (decodeTime, samples) = parsed
