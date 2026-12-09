@@ -65,13 +65,12 @@ final class IvideonVideoToolboxDecoder {
     }
 }
 
-final class IvideonMetalRenderer: UIView {
+final class IvideonMetalRenderer: UIView, MTKViewDelegate {
     private let metalView: MTKView
     private let commandQueue: MTLCommandQueue
     private let ciContext: CIContext
     private let lock = NSLock()
-    private var latestPixelBuffer: CVPixelBuffer?
-    private var mainUpdateScheduled = false
+    private var pendingPixelBuffers: [CVPixelBuffer] = []
     private let latestOnly: Bool
 
     init(frame: CGRect, latestOnly: Bool) throws {
@@ -87,7 +86,8 @@ final class IvideonMetalRenderer: UIView {
         super.init(frame: frame)
         metalView.framebufferOnly = false
         metalView.isPaused = true
-        metalView.enableSetNeedsDisplay = false
+        metalView.enableSetNeedsDisplay = true
+        metalView.delegate = self
         metalView.autoResizeDrawable = true
         metalView.backgroundColor = .black
         metalView.clearColor = MTLClearColorMake(0, 0, 0, 1)
@@ -102,31 +102,24 @@ final class IvideonMetalRenderer: UIView {
     }
 
     func display(_ pixelBuffer: CVPixelBuffer) {
+        lock.lock()
         if latestOnly {
-            lock.lock()
-            latestPixelBuffer = pixelBuffer
-            let shouldSchedule = !mainUpdateScheduled
-            if shouldSchedule { mainUpdateScheduled = true }
-            lock.unlock()
-            if shouldSchedule {
-                DispatchQueue.main.async { [weak self] in self?.drawLatestFrame() }
-            }
+            pendingPixelBuffers = [pixelBuffer]
         } else {
-            DispatchQueue.main.async { [weak self] in self?.draw(pixelBuffer) }
+            pendingPixelBuffers.append(pixelBuffer)
+        }
+        lock.unlock()
+        DispatchQueue.main.async { [weak self] in
+            self?.metalView.setNeedsDisplay()
         }
     }
 
-    private func drawLatestFrame() {
+    func draw(in view: MTKView) {
         lock.lock()
-        let pixelBuffer = latestPixelBuffer
-        latestPixelBuffer = nil
-        mainUpdateScheduled = false
+        let pixelBuffer = pendingPixelBuffers.isEmpty ? nil : pendingPixelBuffers.removeFirst()
         lock.unlock()
-        if let pixelBuffer = pixelBuffer { draw(pixelBuffer) }
-    }
-
-    private func draw(_ pixelBuffer: CVPixelBuffer) {
-        guard let drawable = metalView.currentDrawable,
+        guard let pixelBuffer = pixelBuffer,
+              let drawable = view.currentDrawable,
               let commandBuffer = commandQueue.makeCommandBuffer() else { return }
         let image = CIImage(cvPixelBuffer: pixelBuffer)
         let target = CGRect(x: 0, y: 0,
@@ -145,4 +138,7 @@ final class IvideonMetalRenderer: UIView {
         commandBuffer.present(drawable)
         commandBuffer.commit()
     }
+
+    func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {}
+
 }
