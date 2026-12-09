@@ -332,8 +332,9 @@ private final class IvideonMP4Decoder {
             let raw = fragment.subdata(in: position..<end)
             position = end
             let avcc: Data
-            if raw.count >= 5,
-               let prefixed = uint32(raw, 0), Int(prefixed) == raw.count - 4 {
+            if isLengthPrefixedSample(raw) {
+                // A single MP4 sample may contain several length-prefixed NAL units.
+                // Checking only the first length corrupts every multi-NAL frame.
                 avcc = raw
             } else {
                 var converted = Data()
@@ -346,6 +347,18 @@ private final class IvideonMP4Decoder {
                                       compositionOffset: sample.compositionOffset, isSync: sample.isSync))
         }
         return (decodeTime, result)
+    }
+
+    private func isLengthPrefixedSample(_ data: Data) -> Bool {
+        guard data.count >= 5 else { return false }
+        var offset = 0
+        while offset + 4 <= data.count {
+            guard let length = uint32(data, offset), length > 0 else { return false }
+            let next = offset + 4 + Int(length)
+            guard next <= data.count else { return false }
+            offset = next
+        }
+        return offset == data.count
     }
 
     private func findBox(type: String, in data: Data) -> MP4Box? {
@@ -653,6 +666,9 @@ final class IvideonFullscreenViewController: UIViewController, WebSocketDelegate
                     let key = Unmanaged.passUnretained(kCMSampleAttachmentKey_NotSync).toOpaque()
                     let value = Unmanaged.passUnretained(sample.isSync ? kCFBooleanFalse : kCFBooleanTrue).toOpaque()
                     CFDictionarySetValue(dictionary, key, value)
+                    // Live preview should not wait for a wall-clock mapping on older iOS.
+                    let displayKey = Unmanaged.passUnretained(kCMSampleAttachmentKey_DisplayImmediately).toOpaque()
+                    CFDictionarySetValue(dictionary, displayKey, Unmanaged.passUnretained(kCFBooleanTrue).toOpaque())
                 }
                 DispatchQueue.main.async {
                     if self.videoLayer.status == .failed { self.videoLayer.flush() }
