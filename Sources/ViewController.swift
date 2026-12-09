@@ -211,7 +211,7 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         startupCheckpoint("buildInterface: climateValues добавлен")
         startupCheckpoint("buildInterface: перед ограничениями климата")
         NSLayoutConstraint.activate([
-            climateCard.heightAnchor.constraint(equalToConstant: 58),
+            climateCard.heightAnchor.constraint(equalToConstant: 66),
             climateValues.leadingAnchor.constraint(equalTo: climateCard.leadingAnchor, constant: 8),
             climateValues.trailingAnchor.constraint(equalTo: climateCard.trailingAnchor, constant: -8),
             climateValues.topAnchor.constraint(equalTo: climateCard.topAnchor, constant: 4),
@@ -293,7 +293,7 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         weatherContent.translatesAutoresizingMaskIntoConstraints = false
         weatherCard.addSubview(weatherContent)
         NSLayoutConstraint.activate([
-            weatherCard.heightAnchor.constraint(equalToConstant: 148),
+            weatherCard.heightAnchor.constraint(equalToConstant: 270),
             weatherContent.leadingAnchor.constraint(equalTo: weatherCard.leadingAnchor, constant: 7),
             weatherContent.trailingAnchor.constraint(equalTo: weatherCard.trailingAnchor, constant: -7),
             weatherContent.topAnchor.constraint(equalTo: weatherCard.topAnchor, constant: 6),
@@ -321,7 +321,7 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         cameraButton.layer.shadowRadius = 10
         cameraButton.layer.shadowOffset = .zero
         cameraButton.clipsToBounds = false
-        cameraButton.heightAnchor.constraint(equalToConstant: 210).isActive = true
+        cameraButton.heightAnchor.constraint(equalToConstant: 340).isActive = true
         cameraButton.addTarget(self, action: #selector(openIvideonCamera), for: .touchUpInside)
 
         let cameraController = IvideonFullscreenViewController(videoCodec: "h264", playbackMode: .pace080, compactMode: true)
