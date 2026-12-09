@@ -250,15 +250,16 @@ private final class IvideonMP4Decoder {
         formatDescription = desc
     }
 
-    func fragmentTrackID(in fragment: Data) -> UInt32? {
+    func fragmentTrackIDs(in fragment: Data) -> [UInt32] {
         let top = boxes(in: fragment, range: 0..<fragment.count)
-        guard let moof = top.first(where: { $0.type == "moof" }) else { return nil }
-        for traf in boxes(in: fragment, range: moof.payload..<moof.end) where traf.type == "traf" {
-            if let tfhd = boxes(in: fragment, range: traf.payload..<traf.end).first(where: { $0.type == "tfhd" }) {
+        guard let moof = top.first(where: { $0.type == "moof" }) else { return [] }
+        return boxes(in: fragment, range: moof.payload..<moof.end)
+            .filter { $0.type == "traf" }
+            .compactMap { traf in
+                guard let tfhd = boxes(in: fragment, range: traf.payload..<traf.end)
+                    .first(where: { $0.type == "tfhd" }) else { return nil }
                 return uint32(fragment, tfhd.payload + 4)
             }
-        }
-        return nil
     }
 
     func samples(from fragment: Data) throws -> (UInt64, [VideoSample])? {
@@ -846,7 +847,7 @@ final class IvideonFullscreenViewController: UIViewController, WebSocketDelegate
         do {
             guard let parsed = try decoder.samples(from: data) else {
                 otherTrackPacketCount += 1
-                if let trackID = decoder.fragmentTrackID(in: data), decoder.audioTrackIDs.contains(trackID) {
+                if decoder.fragmentTrackIDs(in: data).contains(where: { decoder.audioTrackIDs.contains($0) }) {
                     audioFragmentPacketCount += 1
                 }
                 return
