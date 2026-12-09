@@ -485,10 +485,12 @@ enum IvideonPlaybackMode: String, CaseIterable {
 final class IvideonFullscreenViewController: UIViewController, WebSocketDelegate {
     private let preferredVideoCodec: String
     private let playbackMode: IvideonPlaybackMode
+    private let compactMode: Bool
 
-    init(videoCodec: String = "h264", playbackMode: IvideonPlaybackMode = .original) {
+    init(videoCodec: String = "h264", playbackMode: IvideonPlaybackMode = .original, compactMode: Bool = false) {
         self.preferredVideoCodec = videoCodec
         self.playbackMode = playbackMode
+        self.compactMode = compactMode
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -530,37 +532,41 @@ final class IvideonFullscreenViewController: UIViewController, WebSocketDelegate
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .black
+        view.clipsToBounds = true
         videoLayer.videoGravity = .resizeAspect
         videoLayer.backgroundColor = UIColor.black.cgColor
         view.layer.addSublayer(videoLayer)
-        status.text = "Подключение к Ivideon…"
-        status.textColor = .white
-        status.font = UIFont.systemFont(ofSize: 12, weight: .semibold)
-        status.textAlignment = .left
-        status.numberOfLines = 0
-        status.backgroundColor = UIColor(white: 0.05, alpha: 0.82)
-        status.layer.cornerRadius = 8
-        status.clipsToBounds = true
-        status.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(status)
-        let close = UIButton(type: .system)
-        close.setTitle("✕", for: .normal)
-        close.setTitleColor(.white, for: .normal)
-        close.titleLabel?.font = UIFont.systemFont(ofSize: 28, weight: .bold)
-        close.backgroundColor = UIColor(white: 0.15, alpha: 0.8)
-        close.layer.cornerRadius = 22
-        close.translatesAutoresizingMaskIntoConstraints = false
-        close.addTarget(self, action: #selector(closeTapped), for: .touchUpInside)
-        view.addSubview(close)
-        NSLayoutConstraint.activate([
-            status.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 12),
-            status.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -12),
-            status.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -14),
-            close.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 12),
-            close.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -16),
-            close.widthAnchor.constraint(equalToConstant: 44),
-            close.heightAnchor.constraint(equalToConstant: 44)
-        ])
+
+        if !compactMode {
+            status.text = "Подключение к Ivideon…"
+            status.textColor = .white
+            status.font = UIFont.systemFont(ofSize: 12, weight: .semibold)
+            status.textAlignment = .left
+            status.numberOfLines = 0
+            status.backgroundColor = UIColor(white: 0.05, alpha: 0.82)
+            status.layer.cornerRadius = 8
+            status.clipsToBounds = true
+            status.translatesAutoresizingMaskIntoConstraints = false
+            view.addSubview(status)
+            let close = UIButton(type: .system)
+            close.setTitle("✕", for: .normal)
+            close.setTitleColor(.white, for: .normal)
+            close.titleLabel?.font = UIFont.systemFont(ofSize: 28, weight: .bold)
+            close.backgroundColor = UIColor(white: 0.15, alpha: 0.8)
+            close.layer.cornerRadius = 22
+            close.translatesAutoresizingMaskIntoConstraints = false
+            close.addTarget(self, action: #selector(closeTapped), for: .touchUpInside)
+            view.addSubview(close)
+            NSLayoutConstraint.activate([
+                status.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 12),
+                status.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -12),
+                status.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -14),
+                close.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 12),
+                close.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -16),
+                close.widthAnchor.constraint(equalToConstant: 44),
+                close.heightAnchor.constraint(equalToConstant: 44)
+            ])
+        }
     }
 
     override func viewDidLayoutSubviews() {
