@@ -2,6 +2,117 @@ import UIKit
 import AVFoundation
 import CoreMedia
 import Starscream
+import VideoToolbox
+import CoreVideo
+
+
+// Локальный анализ декодированных кадров: кадры не отправляются на сторонние сервисы.
+private final class MotionDetector {
+    private var session: VTDecompressionSession?
+    private var previous: [UInt8]?
+    private var lastMotionAt = Date.distantPast
+    private var isMotion = false
+    private let onMotionChange: (Bool) -> Void
+
+    init?(formatDescription: CMFormatDescription, onMotionChange: @escaping (Bool) -> Void) {
+        self.onMotionChange = onMotionChange
+        var callback = VTDecompressionOutputCallbackRecord(
+            decompressionOutputCallback: motionDecompressionOutputCallback,
+            decompressionOutputRefCon: Unmanaged.passUnretained(self).toOpaque()
+        )
+        let attributes: [String: Any] = [
+            kCVPixelBufferPixelFormatTypeKey as String: Int(kCVPixelFormatType_32BGRA)
+        ]
+        let status = VTDecompressionSessionCreate(
+            allocator: kCFAllocatorDefault,
+            formatDescription: formatDescription,
+            decoderSpecification: nil,
+            imageBufferAttributes: attributes as CFDictionary,
+            outputCallback: &callback,
+            decompressionSessionOut: &session
+        )
+        guard status == noErr, session != nil else { return nil }
+    }
+
+    func submit(_ sampleBuffer: CMSampleBuffer) {
+        guard let session = session else { return }
+        var flags = VTDecodeInfoFlags()
+        _ = VTDecompressionSessionDecodeFrame(
+            session,
+            sampleBuffer: sampleBuffer,
+            flags: [],
+            frameRefcon: nil,
+            infoFlagsOut: &flags
+        )
+    }
+
+    fileprivate func consume(_ pixelBuffer: CVPixelBuffer) {
+        guard CVPixelBufferGetPixelFormatType(pixelBuffer) == kCVPixelFormatType_32BGRA else { return }
+        CVPixelBufferLockBaseAddress(pixelBuffer, .readOnly)
+        defer { CVPixelBufferUnlockBaseAddress(pixelBuffer, .readOnly) }
+        guard let base = CVPixelBufferGetBaseAddress(pixelBuffer) else { return }
+
+        let width = CVPixelBufferGetWidth(pixelBuffer)
+        let height = CVPixelBufferGetHeight(pixelBuffer)
+        let stride = CVPixelBufferGetBytesPerRow(pixelBuffer)
+        let bytes = base.assumingMemoryBound(to: UInt8.self)
+        let gridWidth = 32
+        let gridHeight = 18
+        var current = [UInt8](repeating: 0, count: gridWidth * gridHeight)
+
+        for gy in 0..<gridHeight {
+            let y = min(height - 1, (gy * height) / gridHeight)
+            for gx in 0..<gridWidth {
+                let x = min(width - 1, (gx * width) / gridWidth)
+                let offset = y * stride + x * 4
+                // Приближённая яркость по каналам B, G, R.
+                current[gy * gridWidth + gx] = UInt8((UInt16(bytes[offset]) * 29 +
+                    UInt16(bytes[offset + 1]) * 150 + UInt16(bytes[offset + 2]) * 77) >> 8)
+            }
+        }
+
+        if let previous = previous {
+            var changed = 0
+            var totalDifference = 0
+            for index in current.indices {
+                let difference = abs(Int(current[index]) - Int(previous[index]))
+                if difference > 22 { changed += 1 }
+                totalDifference += difference
+            }
+            let average = totalDifference / current.count
+            let motionDetected = changed >= 24 && average >= 7
+            let now = Date()
+            if motionDetected { lastMotionAt = now }
+            let nextMotion = motionDetected || now.timeIntervalSince(lastMotionAt) < 1.8
+            if nextMotion != isMotion {
+                isMotion = nextMotion
+                DispatchQueue.main.async { [onMotionChange] in onMotionChange(nextMotion) }
+            }
+        }
+        previous = current
+    }
+
+    deinit {
+        if let session = session {
+            VTDecompressionSessionInvalidate(session)
+        }
+    }
+}
+
+private func motionDecompressionOutputCallback(
+    _ decompressionOutputRefCon: UnsafeMutableRawPointer?,
+    _ sourceFrameRefCon: UnsafeMutableRawPointer?,
+    _ status: OSStatus,
+    _ infoFlags: VTDecodeInfoFlags,
+    _ imageBuffer: CVImageBuffer?,
+    _ presentationTimeStamp: CMTime,
+    _ presentationDuration: CMTime
+) {
+    guard status == noErr, let refCon = decompressionOutputRefCon,
+          let imageBuffer = imageBuffer else { return }
+    let detector = Unmanaged<MotionDetector>.fromOpaque(refCon).takeUnretainedValue()
+    detector.consume(imageBuffer)
+}
 
 final class IvideonAPI {
     static let shared = IvideonAPI()
@@ -502,6 +613,9 @@ final class IvideonFullscreenViewController: UIViewController, WebSocketDelegate
     }
     private let videoLayer = AVSampleBufferDisplayLayer()
     private let status = UILabel()
+    private let motionLamp = UIView()
+    private let motionLampLabel = UILabel()
+    private var motionDetector: MotionDetector?
     private var socket: Starscream.WebSocket?
     private let decoder = IvideonMP4Decoder()
     private var reconnecting = false
@@ -538,36 +652,35 @@ final class IvideonFullscreenViewController: UIViewController, WebSocketDelegate
         videoLayer.backgroundColor = UIColor.black.cgColor
         view.layer.addSublayer(videoLayer)
 
-        if !compactMode {
-            status.text = "Подключение к Ivideon…"
-            status.textColor = .white
-            status.font = UIFont.systemFont(ofSize: 12, weight: .semibold)
-            status.textAlignment = .left
-            status.numberOfLines = 0
-            status.backgroundColor = UIColor(white: 0.05, alpha: 0.82)
-            status.layer.cornerRadius = 8
-            status.clipsToBounds = true
-            status.translatesAutoresizingMaskIntoConstraints = false
-            view.addSubview(status)
-            let close = UIButton(type: .system)
-            close.setTitle("✕", for: .normal)
-            close.setTitleColor(.white, for: .normal)
-            close.titleLabel?.font = UIFont.systemFont(ofSize: 28, weight: .bold)
-            close.backgroundColor = UIColor(white: 0.15, alpha: 0.8)
-            close.layer.cornerRadius = 22
-            close.translatesAutoresizingMaskIntoConstraints = false
-            close.addTarget(self, action: #selector(closeTapped), for: .touchUpInside)
-            view.addSubview(close)
-            NSLayoutConstraint.activate([
-                status.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 12),
-                status.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -12),
-                status.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -14),
-                close.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 12),
-                close.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -16),
-                close.widthAnchor.constraint(equalToConstant: 44),
-                close.heightAnchor.constraint(equalToConstant: 44)
-            ])
-        }
+        // Единственный элемент поверх камеры — индикатор движения.
+        motionLamp.backgroundColor = UIColor(white: 0.45, alpha: 1)
+        motionLamp.layer.cornerRadius = 9
+        motionLamp.layer.borderWidth = 1.5
+        motionLamp.layer.borderColor = UIColor.white.withAlphaComponent(0.9).cgColor
+        motionLamp.translatesAutoresizingMaskIntoConstraints = false
+
+        motionLampLabel.text = "ДВИЖЕНИЕ"
+        motionLampLabel.textColor = .white
+        motionLampLabel.font = .systemFont(ofSize: 13, weight: .bold)
+        motionLampLabel.translatesAutoresizingMaskIntoConstraints = false
+
+        let indicator = UIStackView(arrangedSubviews: [motionLamp, motionLampLabel])
+        indicator.axis = .horizontal
+        indicator.alignment = .center
+        indicator.spacing = 9
+        indicator.backgroundColor = UIColor.black.withAlphaComponent(0.62)
+        indicator.layer.cornerRadius = 18
+        indicator.isLayoutMarginsRelativeArrangement = true
+        indicator.layoutMargins = UIEdgeInsets(top: 9, left: 13, bottom: 9, right: 15)
+        indicator.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(indicator)
+
+        NSLayoutConstraint.activate([
+            motionLamp.widthAnchor.constraint(equalToConstant: 18),
+            motionLamp.heightAnchor.constraint(equalToConstant: 18),
+            indicator.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 14),
+            indicator.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -16)
+        ])
     }
 
     override func viewDidLayoutSubviews() {
@@ -672,6 +785,14 @@ final class IvideonFullscreenViewController: UIViewController, WebSocketDelegate
         }
         do {
             try decoder.configure(initSegment: initData)
+            motionDetector = nil
+            if let format = decoder.formatDescription {
+                motionDetector = MotionDetector(formatDescription: format) { [weak self] active in
+                    self?.motionLamp.backgroundColor = active
+                        ? UIColor(red: 0.12, green: 0.88, blue: 0.28, alpha: 1)
+                        : UIColor(white: 0.45, alpha: 1)
+                }
+            }
             configured = true
             nextDecodeTime = 0
             firstDecodeTime = nil
@@ -766,6 +887,7 @@ final class IvideonFullscreenViewController: UIViewController, WebSocketDelegate
                     // In immediate mode the display layer is explicitly asked not to wait
                     // for presentation timestamps. Other modes preserve frame cadence.
                 }
+                motionDetector?.submit(ready)
                 readySamples.append((ready, sample.isSync))
                 timestamp += UInt64(sample.duration)
             }
@@ -832,5 +954,6 @@ final class IvideonFullscreenViewController: UIViewController, WebSocketDelegate
         videoLayer.flush()
         pacedFrames.removeAll(keepingCapacity: false)
         pacedPlaybackActive = false
+        motionDetector = nil
     }
 }
