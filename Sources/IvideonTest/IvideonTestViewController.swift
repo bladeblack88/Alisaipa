@@ -4,24 +4,22 @@ final class IvideonTestViewController: UIViewController {
     private let titleLabel = UILabel()
     private let statusLabel = UILabel()
 
-    private let playerModes: [(String, IvideonPlayerEngine, IvideonPlaybackMode, Int?)] = [
-        ("1 · БЕЗ ОГРАНИЧЕНИЯ", .sampleBufferPaced, .pace090, nil),
-        ("2 · ЛИМИТ 120 КАДРОВ", .sampleBufferPaced, .pace090, 120),
-        ("3 · ЛИМИТ 60 КАДРОВ", .sampleBufferPaced, .pace090, 60),
-        ("4 · ЛИМИТ 30 КАДРОВ", .sampleBufferPaced, .pace090, 30)
+    private let tests: [(String, Bool)] = [
+        ("1 · АУДИОДОРОЖКА ВКЛЮЧЕНА", true),
+        ("2 · БЕЗ АУДИОДОРОЖКИ", false)
     ]
 
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = UIColor(red: 0.035, green: 0.055, blue: 0.10, alpha: 1)
 
-        titleLabel.text = "IVIDEON · ОЧЕРЕДЬ КАДРОВ"
+        titleLabel.text = "IVIDEON · ТЕСТ АУДИОДОРОЖКИ"
         titleLabel.textColor = .white
         titleLabel.font = .systemFont(ofSize: 25, weight: .bold)
         titleLabel.textAlignment = .center
         titleLabel.adjustsFontSizeToFitWidth = true
 
-        statusLabel.text = "Во всех четырёх кнопках один и тот же стабильный Apple-плеер 0,90×. Меняется только лимит очереди. Старые кадры удаляются лишь целыми группами от ключевого кадра до следующего ключевого кадра. Проверь каждый режим 1–2 минуты."
+        statusLabel.text = "Сравни два одинаковых видеорежима 0,90× без лимита очереди. Отличается только запрос аудиодорожки у сервера. Звук в этом тесте не воспроизводится — проверяем, влияет ли сама аудиодорожка на паузы видео. Каждый режим проверь 1–2 минуты."
         statusLabel.textColor = UIColor(white: 0.85, alpha: 1)
         statusLabel.font = .systemFont(ofSize: 14, weight: .medium)
         statusLabel.textAlignment = .center
@@ -29,36 +27,21 @@ final class IvideonTestViewController: UIViewController {
 
         let rows = UIStackView()
         rows.axis = .vertical
-        rows.spacing = 8
-        rows.distribution = .fillEqually
-
-        for start in stride(from: 0, to: playerModes.count, by: 3) {
-            let row = UIStackView()
-            row.axis = .horizontal
-            row.spacing = 8
-            row.distribution = .fillEqually
-
-            for index in start..<min(start + 3, playerModes.count) {
-                let (title, engine, mode, queueLimit) = playerModes[index]
-                let button = UIButton(type: .system)
-                button.setTitle(title, for: .normal)
-                button.setTitleColor(.white, for: .normal)
-                button.titleLabel?.font = .systemFont(ofSize: 14, weight: .bold)
-                button.titleLabel?.numberOfLines = 2
-                button.titleLabel?.textAlignment = .center
-                button.backgroundColor = UIColor(red: 0.10, green: 0.42, blue: 0.34, alpha: 1)
-                button.layer.cornerRadius = 10
-                button.accessibilityIdentifier = engine.rawValue + "|" + mode.rawValue + "|" + (queueLimit.map(String.init) ?? "none")
-                button.addTarget(self, action: #selector(openPlaybackMode(_:)), for: .touchUpInside)
-                button.heightAnchor.constraint(equalToConstant: 54).isActive = true
-                row.addArrangedSubview(button)
-            }
-
-            while row.arrangedSubviews.count < 3 {
-                let spacer = UIView()
-                row.addArrangedSubview(spacer)
-            }
-            rows.addArrangedSubview(row)
+        rows.spacing = 12
+        rows.distribution = .fill
+        for (title, audioEnabled) in tests {
+            let button = UIButton(type: .system)
+            button.setTitle(title, for: .normal)
+            button.setTitleColor(.white, for: .normal)
+            button.titleLabel?.font = .systemFont(ofSize: 16, weight: .bold)
+            button.titleLabel?.numberOfLines = 2
+            button.titleLabel?.textAlignment = .center
+            button.backgroundColor = UIColor(red: 0.10, green: 0.42, blue: 0.34, alpha: 1)
+            button.layer.cornerRadius = 10
+            button.accessibilityIdentifier = audioEnabled ? "audio-on" : "audio-off"
+            button.addTarget(self, action: #selector(openTest(_:)), for: .touchUpInside)
+            button.heightAnchor.constraint(equalToConstant: 64).isActive = true
+            rows.addArrangedSubview(button)
         }
 
         let scroll = UIScrollView()
@@ -77,7 +60,7 @@ final class IvideonTestViewController: UIViewController {
         let stack = UIStackView(arrangedSubviews: [titleLabel, statusLabel, scroll])
         stack.axis = .vertical
         stack.alignment = .fill
-        stack.spacing = 12
+        stack.spacing = 16
         stack.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(stack)
 
@@ -85,26 +68,27 @@ final class IvideonTestViewController: UIViewController {
             stack.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 18),
             stack.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 28),
             stack.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -28),
-            stack.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -18),
-            scroll.heightAnchor.constraint(greaterThanOrEqualToConstant: 220)
+            stack.bottomAnchor.constraint(lessThanOrEqualTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -18),
+            scroll.heightAnchor.constraint(greaterThanOrEqualToConstant: 180)
         ])
     }
 
-    @objc private func openPlaybackMode(_ sender: UIButton) {
-        let parts = (sender.accessibilityIdentifier ?? "").components(separatedBy: "|")
-        let engine = IvideonPlayerEngine(rawValue: parts.first ?? "") ?? .sampleBufferPaced
-        let mode = parts.count > 1
-            ? (IvideonPlaybackMode.allCases.first(where: { $0.rawValue == parts[1] }) ?? .pace090)
-            : .pace090
-        let queueLimit = parts.count > 2 && parts[2] != "none" ? Int(parts[2]) : nil
-        statusLabel.text = "Запущен: \(sender.title(for: .normal) ?? "") · наблюдай 30–60 секунд"
-        let player = IvideonFullscreenViewController(videoCodec: "h264", playbackMode: mode, playerEngine: engine, queueLimit: queueLimit)
+    @objc private func openTest(_ sender: UIButton) {
+        let audioEnabled = sender.accessibilityIdentifier == "audio-on"
+        statusLabel.text = "Запущен тест: \(sender.title(for: .normal) ?? "") · наблюдай 1–2 минуты"
+        let player = IvideonFullscreenViewController(
+            videoCodec: "h264",
+            playbackMode: .pace090,
+            playerEngine: .sampleBufferPaced,
+            queueLimit: nil,
+            audioEnabled: audioEnabled
+        )
         player.modalPresentationStyle = .fullScreen
         present(player, animated: true)
     }
 
     func showLaunchMessage() {
         loadViewIfNeeded()
-        statusLabel.text = "Выбери режим воспроизведения для сравнения."
+        statusLabel.text = "Выбери один из двух режимов для сравнения."
     }
 }
