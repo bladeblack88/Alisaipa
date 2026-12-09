@@ -568,7 +568,8 @@ final class IvideonFullscreenViewController: UIViewController, WebSocketDelegate
         let layerError = videoLayer.error.map { $0.localizedDescription } ?? "нет"
         let queueDescription = playbackMode.isPaced && !playerEngine.usesVideoToolbox ? "Очередь приложения: \(pacedFrames.count)" : "Очередь приложения: отключена"
         let layerReady = videoLayer.isReadyForMoreMediaData ? "готов" : "занят"
-        status.text = "\(diagnosticHeadline)\nПлеер: \(playerEngine.rawValue)\nРежим: \(playbackMode.rawValue)\n\(queueDescription) · слой: \(layerReady)\nПакеты: \(binaryMessageCount) · кадров разобрано: \(parsedSampleCount) · отправлено: \(enqueuedSampleCount) · VT декодировано: \(videoToolboxFrameCount)\nИнтервал пакетов: \(Int(lastFragmentGapMs)) мс (макс. \(Int(maxFragmentGapMs)))\nРазбор: \(Int(lastParseDurationMs)) мс (макс. \(Int(maxParseDurationMs))) · ожидание main: \(Int(lastMainQueueDelayMs)) мс (макс. \(Int(maxMainQueueDelayMs)))\nAVSampleBufferDisplayLayer: \(layerState) · ошибка: \(layerError)"
+        let metalQueue = metalRenderer.map { " · очередь Metal: \($0.pendingFrameCount)" } ?? ""
+        status.text = "\(diagnosticHeadline)\nПлеер: \(playerEngine.rawValue)\nРежим: \(playbackMode.rawValue)\n\(queueDescription) · слой: \(layerReady)\nПакеты: \(binaryMessageCount) · кадров разобрано: \(parsedSampleCount) · отправлено: \(enqueuedSampleCount) · VT декодировано: \(videoToolboxFrameCount)\(metalQueue)\nИнтервал пакетов: \(Int(lastFragmentGapMs)) мс (макс. \(Int(maxFragmentGapMs)))\nРазбор: \(Int(lastParseDurationMs)) мс (макс. \(Int(maxParseDurationMs))) · ожидание main: \(Int(lastMainQueueDelayMs)) мс (макс. \(Int(maxMainQueueDelayMs)))\nAVSampleBufferDisplayLayer: \(layerState) · ошибка: \(layerError)"
     }
 
     override func viewDidLoad() {
