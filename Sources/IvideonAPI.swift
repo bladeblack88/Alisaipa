@@ -534,7 +534,7 @@ final class IvideonFullscreenViewController: UIViewController, WebSocketDelegate
         super.viewDidLoad()
         view.backgroundColor = .black
         view.clipsToBounds = true
-        videoLayer.videoGravity = .resizeAspectFill
+        videoLayer.videoGravity = .resizeAspect
         videoLayer.backgroundColor = UIColor.black.cgColor
         view.layer.addSublayer(videoLayer)
 
