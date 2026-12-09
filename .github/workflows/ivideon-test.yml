@@ -1,10 +1,10 @@
-name: Build Ivideon Audio Isolation Test for iPad
+name: Build Ivideon Audio Track Diagnostics for iPad
 # Isolated diagnostic build; does not alter MY HOME app target.
 
 on:
   workflow_dispatch:
   push:
-    branches: [test/stream-diagnostics, test/player-engines, test/queue-control, test/audio-isolation]
+    branches: [test/stream-diagnostics, test/player-engines, test/queue-control, test/audio-isolation, test/audio-playback]
     paths:
       - "Sources/IvideonTest/**"
       - "Sources/IvideonAPI.swift"
@@ -72,19 +72,19 @@ jobs:
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
         with:
-          name: IVIDEON-AUDIO-ISOLATION-IPA
+          name: IVIDEON-AUDIO-TRACK-DIAGNOSTICS-IPA
           path: build/IvideonTest.ipa
           retention-days: 30
 
       - name: Publish test IPA
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ivideon-audio-isolation-latest
-          name: Ivideon Audio Isolation для iPad
+          tag_name: ivideon-audio-track-diagnostics
+          name: Ivideon Audio Track Diagnostics для iPad
           body: |
-            Отдельная тестовая IPA для сравнения одного и того же Apple SampleBuffer 0,90× без лимита очереди: запрос аудиодорожки включён или отключён. Звук не воспроизводится; проверяется влияние аудиопотока на задержки видео.
-            Для установки требуется AppSync Unified. Минимальная версия iOS: 12.0. Тестовая ветка: test/audio-isolation.
-            Стабильная ссылка на актуальную IPA: https://github.com/bladeblack88/Alisaipa/releases/latest/download/IvideonTest.ipa
+            Промежуточная диагностическая IPA: определение MP4 track ID, типа дорожки, sample entry и timescale; подсчёт аудиофрагментов. Звук пока не воспроизводится.
+            Для установки требуется AppSync Unified. Минимальная версия iOS: 12.0. Тестовая ветка: test/audio-playback.
+            Эта сборка опубликована отдельно и не меняет постоянную ссылку MY HOME.
           files: build/IvideonTest.ipa
           overwrite_files: true
           make_latest: true
