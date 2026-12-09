@@ -81,7 +81,7 @@ private final class MotionDetector {
                 totalDifference += difference
             }
             let average = totalDifference / current.count
-            let motionDetected = changed >= 24 && average >= 7
+            let motionDetected = changed >= 8 && average >= 3
             let now = Date()
             if motionDetected { lastMotionAt = now }
             let nextMotion = motionDetected || now.timeIntervalSince(lastMotionAt) < 1.8
@@ -649,6 +649,13 @@ final class IvideonFullscreenViewController: UIViewController, WebSocketDelegate
         super.viewDidLoad()
         view.backgroundColor = .black
         view.clipsToBounds = true
+        // Явно разрешаем короткие звуковые оповещения даже при беззвучном переключателе.
+        do {
+            try AVAudioSession.sharedInstance().setCategory(.playback, mode: .default, options: [.mixWithOthers])
+            try AVAudioSession.sharedInstance().setActive(true)
+        } catch {
+            // Видео и детектор продолжают работать, даже если аудиосессия недоступна.
+        }
         videoLayer.videoGravity = .resizeAspectFill
         videoLayer.backgroundColor = UIColor.black.cgColor
         view.layer.addSublayer(videoLayer)
