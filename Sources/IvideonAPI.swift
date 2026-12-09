@@ -887,7 +887,7 @@ final class IvideonFullscreenViewController: UIViewController, WebSocketDelegate
                         try AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback, options: [])
                         try AVAudioSession.sharedInstance().setActive(true)
                     } catch {
-                        audioPlaybackError = "AVAudioSession: \\(error.localizedDescription)"
+                        audioPlaybackError = "AVAudioSession: \(error.localizedDescription)"
                     }
                     audioRenderer.flush()
                     audioFirstDecodeTime = nil
@@ -1135,7 +1135,7 @@ final class IvideonFullscreenViewController: UIViewController, WebSocketDelegate
             audioPlaybackError = "пакеты передаются в AVSampleBufferAudioRenderer"
         } catch {
             audioPlaybackError = error.localizedDescription
-            DispatchQueue.main.async { self.updateDiagnostics("Ошибка аудио: \\(error.localizedDescription)") }
+            DispatchQueue.main.async { self.updateDiagnostics("Ошибка аудио: \(error.localizedDescription)") }
         }
     }
 
