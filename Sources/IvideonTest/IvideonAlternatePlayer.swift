@@ -21,8 +21,6 @@ final class IvideonVideoToolboxDecoder {
         )
         let attributes: [String: Any] = [
             kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
-            kCVPixelBufferWidthKey as String: 1920,
-            kCVPixelBufferHeightKey as String: 1080,
             kCVPixelBufferMetalCompatibilityKey as String: true
         ]
         let status = VTDecompressionSessionCreate(
@@ -45,7 +43,7 @@ final class IvideonVideoToolboxDecoder {
         let status = VTDecompressionSessionDecodeFrame(
             session,
             sampleBuffer: sampleBuffer,
-            flags: [. _EnableAsynchronousDecompression],
+            flags: [._EnableAsynchronousDecompression],
             frameRefcon: nil,
             infoFlagsOut: &flags
         )
