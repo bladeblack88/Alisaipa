@@ -1,9 +1,9 @@
-name: Build Ivideon Test for iPad
+name: Build Ivideon Stream Diagnostics for iPad
 
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [test/stream-diagnostics]
     paths:
       - "Sources/IvideonTest/**"
       - "Sources/IvideonAPI.swift"
@@ -71,17 +71,17 @@ jobs:
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
         with:
-          name: IVIDEON-TEST-IPA
+          name: IVIDEON-STREAM-DIAGNOSTICS-IPA
           path: build/IvideonTest.ipa
           retention-days: 30
 
       - name: Publish test IPA
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ivideon-test-latest
-          name: Ivideon Test для iPad
+          tag_name: ivideon-stream-diagnostics-latest
+          name: Ivideon Stream Diagnostics для iPad
           body: |
-            Отдельная тестовая fakesigned IPA для jailbroken iPad.
+            Отдельная диагностическая fakesigned IPA для jailbroken iPad.
             Для установки требуется AppSync Unified.
             Минимальная версия iOS: 12.0.
             API key передаётся через GitHub Actions secret IVIDEON_API_KEY.
