@@ -446,10 +446,29 @@ private final class IvideonMP4Decoder {
 }
 
 enum IvideonPlaybackMode: String, CaseIterable {
-    case original = "Обычные метки времени · без буфера"
-    case rebased = "Новая шкала времени · без буфера"
-    case immediate = "Показывать сразу · игнорировать время"
-    case paced = "Плавная подача · без стартового буфера"
+    case pace050 = "Подача 0,50× · вдвое быстрее"
+    case pace065 = "Подача 0,65× · быстрее"
+    case pace080 = "Подача 0,80× · немного быстрее"
+    case pace090 = "Подача 0,90×"
+    case pace100 = "Подача 1,00× · по длительности кадра"
+    case pace110 = "Подача 1,10×"
+    case pace125 = "Подача 1,25× · медленнее"
+    case pace150 = "Подача 1,50× · заметно медленнее"
+
+    var isPaced: Bool { true }
+
+    var delayMultiplier: Double {
+        switch self {
+        case .pace050: return 0.50
+        case .pace065: return 0.65
+        case .pace080: return 0.80
+        case .pace090: return 0.90
+        case .pace100: return 1.00
+        case .pace110: return 1.10
+        case .pace125: return 1.25
+        case .pace150: return 1.50
+        }
+    }
 }
 
 final class IvideonFullscreenViewController: UIViewController, WebSocketDelegate {
@@ -635,7 +654,7 @@ final class IvideonFullscreenViewController: UIViewController, WebSocketDelegate
                 self.videoLayer.flush()
                 self.pacedFrames.removeAll(keepingCapacity: true)
                 self.pacedPlaybackActive = false
-                let description = self.playbackMode == .paced
+                let description = self.playbackMode.isPaced
                     ? "Init-сегмент H.264 разобран · плавная подача без ожидания буфера"
                     : "Init-сегмент H.264 разобран · режим без буфера"
                 self.updateDiagnostics(description)
@@ -661,7 +680,7 @@ final class IvideonFullscreenViewController: UIViewController, WebSocketDelegate
             parsedSampleCount += samples.count
             if firstDecodeTime == nil { firstDecodeTime = decodeTime }
             let playbackStart = firstDecodeTime ?? decodeTime
-            let adjustedDecodeTime = (playbackMode == .rebased || playbackMode == .paced) ? (decodeTime >= playbackStart ? decodeTime - playbackStart : 0) : decodeTime
+            let adjustedDecodeTime = (playbackMode.isPaced) ? (decodeTime >= playbackStart ? decodeTime - playbackStart : 0) : decodeTime
             var timestamp = adjustedDecodeTime
             var readySamples: [(CMSampleBuffer, Bool)] = []
             for sample in samples {
@@ -732,7 +751,7 @@ final class IvideonFullscreenViewController: UIViewController, WebSocketDelegate
 
                 // Three diagnostic modes feed frames immediately, without batching.
                 // This isolates timestamp handling from the buffering strategy.
-                if self.playbackMode != .paced {
+                if !self.playbackMode.isPaced {
                     for (frame, _) in readySamples {
                         self.videoLayer.enqueue(frame)
                         self.enqueuedSampleCount += 1
@@ -759,15 +778,18 @@ final class IvideonFullscreenViewController: UIViewController, WebSocketDelegate
     }
 
     private func playNextPacedFrame() {
-        guard !stopped, pacedPlaybackActive, !pacedFrames.isEmpty else {
-            updateDiagnostics("Буфер пуст · ждём следующие кадры")
+        guard !stopped, pacedPlaybackActive else { return }
+        guard !pacedFrames.isEmpty else {
+            pacedPlaybackActive = false
+            updateDiagnostics("Очередь пуста · ждём следующие кадры")
             return
         }
         let frame = pacedFrames.removeFirst()
         videoLayer.enqueue(frame)
         enqueuedSampleCount += 1
         let seconds = CMTimeGetSeconds(CMSampleBufferGetDuration(frame))
-        let delay = seconds.isFinite && seconds > 0 ? min(max(seconds, 0.005), 0.25) : 1.0 / 25.0
+        let baseDelay = seconds.isFinite && seconds > 0 ? min(max(seconds, 0.005), 0.25) : 1.0 / 25.0
+        let delay = min(max(baseDelay * playbackMode.delayMultiplier, 0.003), 0.5)
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
             self?.playNextPacedFrame()
         }
