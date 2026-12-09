@@ -520,6 +520,7 @@ final class IvideonFullscreenViewController: UIViewController, WebSocketDelegate
         self.preferredVideoCodec = "h264"
         self.playbackMode = .original
         self.playerEngine = .sampleBufferPaced
+        self.queueLimit = nil
         self.compactMode = false
         super.init(coder: coder)
     }
