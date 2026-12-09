@@ -351,7 +351,7 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
 
 
         securityButton = UIButton(type: .custom)
-        securityButton.setTitle("ПОСТАНОВКА НА ОХРАНУ", for: .normal)
+        securityButton.setTitle("Охрана поставлена", for: .normal)
         securityButton.setTitleColor(.white, for: .normal)
         securityButton.titleLabel?.font = UIFont.systemFont(ofSize: 22, weight: .heavy)
         securityButton.titleLabel?.adjustsFontSizeToFitWidth = true
@@ -364,7 +364,7 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         securityButton.layer.shadowOpacity = 0.42
         securityButton.layer.shadowRadius = 12
         securityButton.layer.shadowOffset = .zero
-        securityButton.heightAnchor.constraint(equalToConstant: 76).isActive = true
+        securityButton.heightAnchor.constraint(equalToConstant: 96).isActive = true
         securityButton.addTarget(self, action: #selector(armSecurityTapped), for: .touchUpInside)
         root.addArrangedSubview(securityButton)
 
@@ -898,16 +898,18 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         stack.axis = .vertical
         stack.alignment = .fill
         stack.distribution = .fill
-        stack.spacing = 5
+        stack.spacing = 4
         stack.isUserInteractionEnabled = false
         stack.translatesAutoresizingMaskIntoConstraints = false
         button.addSubview(stack)
         NSLayoutConstraint.activate([
             stack.leadingAnchor.constraint(equalTo: button.leadingAnchor, constant: 7),
             stack.trailingAnchor.constraint(equalTo: button.trailingAnchor, constant: -7),
-            stack.centerYAnchor.constraint(equalTo: button.centerYAnchor),
-            stack.topAnchor.constraint(greaterThanOrEqualTo: button.topAnchor, constant: 7),
-            stack.bottomAnchor.constraint(lessThanOrEqualTo: button.bottomAnchor, constant: -7)
+            stack.topAnchor.constraint(equalTo: button.topAnchor, constant: 30),
+            stack.bottomAnchor.constraint(lessThanOrEqualTo: button.bottomAnchor, constant: -8),
+            icon.heightAnchor.constraint(equalToConstant: 52),
+            name.heightAnchor.constraint(equalToConstant: 12),
+            state.heightAnchor.constraint(equalToConstant: 10)
         ])
         button.accessibilityIdentifier = device.id
         button.addTarget(self, action: #selector(deviceButtonTapped(_:)), for: .touchUpInside)
@@ -1078,18 +1080,15 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
             }
 
         guard !targets.isEmpty else {
-            securityButton.setTitle("ВСЁ УЖЕ ВЫКЛЮЧЕНО", for: .normal)
             return
         }
 
         isArmingSecurity = true
         securityButton.isEnabled = false
         securityButton.alpha = 0.72
-        securityButton.setTitle("ВЫКЛЮЧАЕМ УСТРОЙСТВА…", for: .normal)
-
+ 
         let group = DispatchGroup()
-        var failedCount = 0
-
+ 
         for device in targets {
             pendingDeviceActions.insert(device.id)
             group.enter()
@@ -1100,10 +1099,7 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
                         return
                     }
                     self.pendingDeviceActions.remove(device.id)
-                    if case .failure = result {
-                        failedCount += 1
-                    }
-                    group.leave()
+                     group.leave()
                 }
             }
         }
@@ -1113,11 +1109,7 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
             self.isArmingSecurity = false
             self.securityButton.isEnabled = true
             self.securityButton.alpha = 1
-            self.securityButton.setTitle(
-                failedCount == 0 ? "ОХРАНА ПОСТАВЛЕНА" : "ОШИБОК ВЫКЛЮЧЕНИЯ: \(failedCount)",
-                for: .normal
-            )
-            self.refreshDevices()
+             self.refreshDevices()
         }
     }
 
