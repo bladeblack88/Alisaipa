@@ -8,7 +8,7 @@ final class IvideonTestViewController: UIViewController {
         ("ТЕСТ 1 · БЕЗ БУФЕРА", .original),
         ("ТЕСТ 2 · НОВАЯ ШКАЛА ВРЕМЕНИ", .rebased),
         ("ТЕСТ 3 · ПОКАЗЫВАТЬ СРАЗУ", .immediate),
-        ("ТЕСТ 4 · БУФЕР 4 СЕКУНДЫ", .paced)
+        ("ТЕСТ 4 · ПЛАВНАЯ ПОДАЧА БЕЗ БУФЕРА", .paced)
     ]
 
     override func viewDidLoad() {
