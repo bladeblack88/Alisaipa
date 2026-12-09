@@ -349,22 +349,6 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
 
         climateWeatherStack.widthAnchor.constraint(equalTo: cameraButton.widthAnchor, multiplier: 0.62).isActive = true
 
-        let securityButton = UIButton(type: .custom)
-        securityButton.setTitle("ПОСТАНОВКА НА ОХРАНУ", for: .normal)
-        securityButton.setTitleColor(.white, for: .normal)
-        securityButton.titleLabel?.font = UIFont.systemFont(ofSize: 23, weight: .heavy)
-        securityButton.backgroundColor = UIColor(red: 0.55, green: 0.055, blue: 0.12, alpha: 1)
-        securityButton.layer.cornerRadius = 16
-        securityButton.layer.borderWidth = 1.5
-        securityButton.layer.borderColor = UIColor(red: 1, green: 0.22, blue: 0.30, alpha: 0.95).cgColor
-        securityButton.layer.shadowColor = UIColor(red: 1, green: 0.10, blue: 0.22, alpha: 1).cgColor
-        securityButton.layer.shadowOpacity = 0.48
-        securityButton.layer.shadowRadius = 14
-        securityButton.layer.shadowOffset = .zero
-        securityButton.heightAnchor.constraint(equalToConstant: 92).isActive = true
-        securityButton.addTarget(self, action: #selector(armSecurityTapped), for: .touchUpInside)
-        root.addArrangedSubview(securityButton)
-
         let bottomDashboardRow = UIStackView(arrangedSubviews: [climateWeatherStack, cameraButton])
         bottomDashboardRow.axis = .horizontal
         bottomDashboardRow.alignment = .bottom
@@ -1053,56 +1037,6 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
             ? (device.isOn == true ? "● ВКЛЮЧЕНО" : (device.isOn == false ? "○ ВЫКЛЮЧЕНО" : "СОСТОЯНИЕ — ?"))
             : device.metrics.joined(separator: "  ·  ")
         state?.textColor = isOn ? (device.metrics.isEmpty ? accent : UIColor(red: 0.30, green: 1.0, blue: 0.82, alpha: 1)) : UIColor(white: 0.58, alpha: 1)
-    }
-
-    @objc private func armSecurityTapped() {
-        // Выключаем только устройства, которые сейчас отображаются на главном экране.
-        // Скрытые устройства, недоступные и неуправляемые устройства не затрагиваются.
-        let targets = devices.filter {
-            !hiddenDeviceIDs.contains($0.id) &&
-            $0.supportsOnOff &&
-            $0.isAvailable != false &&
-            $0.isOn != false &&
-            !pendingDeviceActions.contains($0.id)
-        }
-        guard !targets.isEmpty else { return }
-
-        statusLabel.text = "ПОСТАНОВКА НА ОХРАНУ…"
-        let group = DispatchGroup()
-        var failedCount = 0
-        let lock = NSLock()
-
-        for device in targets {
-            pendingDeviceActions.insert(device.id)
-            if let index = devices.firstIndex(where: { $0.id == device.id }) {
-                let current = devices[index]
-                devices[index] = YandexDevice(id: current.id, name: current.name, type: current.type,
-                    itemType: current.itemType, isOn: false, supportsOnOff: current.supportsOnOff,
-                    metrics: current.metrics, isAvailable: current.isAvailable)
-            }
-            group.enter()
-            QuasarAPI.shared.setPower(device: device, on: false) { [weak self] result in
-                guard let self = self else { group.leave(); return }
-                DispatchQueue.main.async {
-                    self.pendingDeviceActions.remove(device.id)
-                    if case .failure = result {
-                        lock.lock()
-                        failedCount += 1
-                        lock.unlock()
-                    }
-                    group.leave()
-                }
-            }
-        }
-
-        renderDeviceButtons()
-        group.notify(queue: .main) { [weak self] in
-            guard let self = self else { return }
-            self.statusLabel.text = failedCount == 0
-                ? "ОХРАНА: УСТРОЙСТВА ВЫКЛЮЧЕНЫ"
-                : "ОХРАНА: НЕ УДАЛОСЬ ВЫКЛЮЧИТЬ \(failedCount)"
-            self.refreshDevices()
-        }
     }
 
     @objc private func deviceButtonTapped(_ sender: UIButton) {
