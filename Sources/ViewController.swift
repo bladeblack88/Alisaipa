@@ -321,7 +321,7 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         cameraButton.layer.shadowRadius = 10
         cameraButton.layer.shadowOffset = .zero
         cameraButton.clipsToBounds = false
-        cameraButton.heightAnchor.constraint(equalToConstant: 148).isActive = true
+        cameraButton.heightAnchor.constraint(equalToConstant: 210).isActive = true
         cameraButton.addTarget(self, action: #selector(openIvideonCamera), for: .touchUpInside)
 
         let cameraController = IvideonFullscreenViewController(videoCodec: "h264", playbackMode: .pace080, compactMode: true)
@@ -736,7 +736,7 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         // Две горизонтальные ленты: прокрутка идёт влево/вправо, плитки квадратные.
         let availableWidth = max(320, view.bounds.width - 56 - 24 - 24)
         let spacing: CGFloat = 8
-        let tileSize = floor(min(150, (availableWidth - spacing * 4) / 5))
+        let tileSize = floor(min(170, (availableWidth - spacing * 4) / 5))
         let rowCount = Int(ceil(Double(visible.count) / 5.0))
         for rowIndex in 0..<rowCount {
             let row = UIStackView()
