@@ -114,11 +114,6 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         header.alignment = .center
         header.distribution = .equalSpacing
 
-        statusLabel.text = "ПОДКЛЮЧЕНИЕ…"
-        statusLabel.textColor = .lightGray
-        statusLabel.font = UIFont.systemFont(ofSize: 15, weight: .semibold)
-        header.addArrangedSubview(statusLabel)
-
         qrButton = UIButton(type: .system)
         qrButton.setTitle("⌁  QR ВХОД", for: .normal)
         qrButton.setTitleColor(UIColor(red: 0.48, green: 0.82, blue: 1, alpha: 1), for: .normal)
@@ -127,10 +122,6 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         header.addArrangedSubview(qrButton)
         root.addArrangedSubview(header)
 
-        let sectionHeader = UILabel()
-        sectionHeader.text = "УСТРОЙСТВА"
-        sectionHeader.textColor = UIColor(red: 0.48, green: 0.78, blue: 1, alpha: 1)
-        sectionHeader.font = UIFont.systemFont(ofSize: 14, weight: .bold)
         editButton = UIButton(type: .custom)
         editButton.setTitle("✎", for: .normal)
         editButton.setTitleColor(UIColor(red: 0.35, green: 1, blue: 0.88, alpha: 1), for: .normal)
@@ -148,7 +139,7 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         editButton.heightAnchor.constraint(equalToConstant: 34).isActive = true
         editButton.addTarget(self, action: #selector(editButtonTapped), for: .touchUpInside)
 
-        let sectionBar = UIStackView(arrangedSubviews: [sectionHeader, editButton])
+        let sectionBar = UIStackView(arrangedSubviews: [editButton])
         sectionBar.axis = .horizontal
         sectionBar.alignment = .center
         sectionBar.distribution = .equalSpacing
@@ -355,10 +346,28 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
             liveLabel.topAnchor.constraint(equalTo: cameraButton.topAnchor, constant: 8)
         ])
 
+        climateWeatherStack.widthAnchor.constraint(equalTo: cameraButton.widthAnchor, multiplier: 0.62).isActive = true
+
+        let securityButton = UIButton(type: .custom)
+        securityButton.setTitle("ПОСТАНОВКА НА ОХРАНУ", for: .normal)
+        securityButton.setTitleColor(.white, for: .normal)
+        securityButton.titleLabel?.font = UIFont.systemFont(ofSize: 23, weight: .heavy)
+        securityButton.backgroundColor = UIColor(red: 0.55, green: 0.055, blue: 0.12, alpha: 1)
+        securityButton.layer.cornerRadius = 16
+        securityButton.layer.borderWidth = 1.5
+        securityButton.layer.borderColor = UIColor(red: 1, green: 0.22, blue: 0.30, alpha: 0.95).cgColor
+        securityButton.layer.shadowColor = UIColor(red: 1, green: 0.10, blue: 0.22, alpha: 1).cgColor
+        securityButton.layer.shadowOpacity = 0.48
+        securityButton.layer.shadowRadius = 14
+        securityButton.layer.shadowOffset = .zero
+        securityButton.heightAnchor.constraint(equalToConstant: 92).isActive = true
+        securityButton.addTarget(self, action: #selector(armSecurityTapped), for: .touchUpInside)
+        root.addArrangedSubview(securityButton)
+
         let bottomDashboardRow = UIStackView(arrangedSubviews: [climateWeatherStack, cameraButton])
         bottomDashboardRow.axis = .horizontal
         bottomDashboardRow.alignment = .bottom
-        bottomDashboardRow.distribution = .fillEqually
+        bottomDashboardRow.distribution = .fill
         bottomDashboardRow.spacing = 10
         root.addArrangedSubview(bottomDashboardRow)
         startupCheckpoint("buildInterface: погода и встроенная камера добавлены")
@@ -736,7 +745,7 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         // Две горизонтальные ленты: прокрутка идёт влево/вправо, плитки квадратные.
         let availableWidth = max(320, view.bounds.width - 56 - 24 - 24)
         let spacing: CGFloat = 8
-        let tileSize = floor(min(170, (availableWidth - spacing * 4) / 5))
+        let tileSize = floor(min(180, (availableWidth - spacing * 4) / 5))
         let rowCount = Int(ceil(Double(visible.count) / 5.0))
         for rowIndex in 0..<rowCount {
             let row = UIStackView()
@@ -1043,6 +1052,56 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
             ? (device.isOn == true ? "● ВКЛЮЧЕНО" : (device.isOn == false ? "○ ВЫКЛЮЧЕНО" : "СОСТОЯНИЕ — ?"))
             : device.metrics.joined(separator: "  ·  ")
         state?.textColor = isOn ? (device.metrics.isEmpty ? accent : UIColor(red: 0.30, green: 1.0, blue: 0.82, alpha: 1)) : UIColor(white: 0.58, alpha: 1)
+    }
+
+    @objc private func armSecurityTapped() {
+        // Выключаем только устройства, которые сейчас отображаются на главном экране.
+        // Скрытые устройства, недоступные и неуправляемые устройства не затрагиваются.
+        let targets = devices.filter {
+            !hiddenDeviceIDs.contains($0.id) &&
+            $0.supportsOnOff &&
+            $0.isAvailable != false &&
+            $0.isOn != false &&
+            !pendingDeviceActions.contains($0.id)
+        }
+        guard !targets.isEmpty else { return }
+
+        statusLabel.text = "ПОСТАНОВКА НА ОХРАНУ…"
+        let group = DispatchGroup()
+        var failedCount = 0
+        let lock = NSLock()
+
+        for device in targets {
+            pendingDeviceActions.insert(device.id)
+            if let index = devices.firstIndex(where: { $0.id == device.id }) {
+                let current = devices[index]
+                devices[index] = YandexDevice(id: current.id, name: current.name, type: current.type,
+                    itemType: current.itemType, isOn: false, supportsOnOff: current.supportsOnOff,
+                    metrics: current.metrics, isAvailable: current.isAvailable)
+            }
+            group.enter()
+            QuasarAPI.shared.setPower(device: device, on: false) { [weak self] result in
+                guard let self = self else { group.leave(); return }
+                DispatchQueue.main.async {
+                    self.pendingDeviceActions.remove(device.id)
+                    if case .failure = result {
+                        lock.lock()
+                        failedCount += 1
+                        lock.unlock()
+                    }
+                    group.leave()
+                }
+            }
+        }
+
+        renderDeviceButtons()
+        group.notify(queue: .main) { [weak self] in
+            guard let self = self else { return }
+            self.statusLabel.text = failedCount == 0
+                ? "ОХРАНА: УСТРОЙСТВА ВЫКЛЮЧЕНЫ"
+                : "ОХРАНА: НЕ УДАЛОСЬ ВЫКЛЮЧИТЬ \(failedCount)"
+            self.refreshDevices()
+        }
     }
 
     @objc private func deviceButtonTapped(_ sender: UIButton) {
