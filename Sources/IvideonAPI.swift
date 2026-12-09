@@ -437,6 +437,7 @@ final class IvideonFullscreenViewController: UIViewController, WebSocketDelegate
 
     required init?(coder: NSCoder) {
         self.preferredVideoCodec = "h264"
+        self.playbackMode = .original
         super.init(coder: coder)
     }
     private let videoLayer = AVSampleBufferDisplayLayer()
