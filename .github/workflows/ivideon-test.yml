@@ -4,7 +4,7 @@ name: Build Ivideon Audio Track Diagnostics for iPad
 on:
   workflow_dispatch:
   push:
-    branches: [test/stream-diagnostics, test/player-engines, test/queue-control, test/audio-isolation, test/audio-playback]
+    branches: [test/stream-diagnostics, test/player-engines, test/queue-control, test/audio-isolation, test/audio-playback, test/video-fragment-fix]
     paths:
       - "Sources/IvideonTest/**"
       - "Sources/IvideonAPI.swift"
@@ -72,18 +72,18 @@ jobs:
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
         with:
-          name: IVIDEON-AUDIO-TRACK-DIAGNOSTICS-IPA
+          name: IVIDEON-VIDEO-FRAGMENT-FIX-IPA
           path: build/IvideonTest.ipa
           retention-days: 30
 
       - name: Publish test IPA
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ivideon-audio-track-diagnostics
-          name: Ivideon Audio Track Diagnostics для iPad
+          tag_name: ivideon-video-fragment-fix
+          name: Ivideon Video Fragment Fix для iPad
           body: |
-            Промежуточная диагностическая IPA: определение MP4 track ID, типа дорожки, sample entry и timescale; подсчёт аудиофрагментов. Звук пока не воспроизводится.
-            Для установки требуется AppSync Unified. Минимальная версия iOS: 12.0. Тестовая ветка: test/audio-playback.
+            Экспериментальная сборка исправления выбора видеодорожки в MP4-фрагментах с несколькими traf. Изменён только тестовый Ivideon-плеер; звук пока не воспроизводится.
+            Для установки требуется AppSync Unified. Минимальная версия iOS: 12.0. Тестовая ветка: test/video-fragment-fix.
             Эта сборка опубликована отдельно и не меняет постоянную ссылку MY HOME.
           files: build/IvideonTest.ipa
           overwrite_files: true
