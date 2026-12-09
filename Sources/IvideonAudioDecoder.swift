@@ -30,7 +30,8 @@ final class IvideonAudioTrackDecoder {
             guard handler == "soun",
                   let tkhd = findBox("tkhd", in: initSegment, range: range),
                   let mdhd = findBox("mdhd", in: initSegment, range: mdia.payload..<mdia.end),
-                  let stbl = findBox("stbl", in: initSegment, range: mdia.payload..<mdia.end),
+                  let minf = findBox("minf", in: initSegment, range: mdia.payload..<mdia.end),
+                  let stbl = findBox("stbl", in: initSegment, range: minf.payload..<minf.end),
                   let stsd = findBox("stsd", in: initSegment, range: stbl.payload..<stbl.end) else { continue }
 
             let tkhdVersion = byte(initSegment, tkhd.payload)
