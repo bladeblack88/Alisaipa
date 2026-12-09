@@ -494,17 +494,24 @@ enum IvideonPlayerEngine: String {
     var latestOnly: Bool { self == .videoToolboxMetalLatest }
 }
 
+private struct IvideonQueuedFrame {
+    let sample: CMSampleBuffer
+    let isSync: Bool
+}
+
 final class IvideonFullscreenViewController: UIViewController, WebSocketDelegate {
     private let preferredVideoCodec: String
     private let playbackMode: IvideonPlaybackMode
     private let playerEngine: IvideonPlayerEngine
+    private let queueLimit: Int?
     private let compactMode: Bool
 
     init(videoCodec: String = "h264", playbackMode: IvideonPlaybackMode = .original,
-         playerEngine: IvideonPlayerEngine = .sampleBufferPaced, compactMode: Bool = false) {
+         playerEngine: IvideonPlayerEngine = .sampleBufferPaced, compactMode: Bool = false, queueLimit: Int? = nil) {
         self.preferredVideoCodec = videoCodec
         self.playbackMode = playbackMode
         self.playerEngine = playerEngine
+        self.queueLimit = queueLimit
         self.compactMode = compactMode
         super.init(nibName: nil, bundle: nil)
     }
@@ -534,8 +541,11 @@ final class IvideonFullscreenViewController: UIViewController, WebSocketDelegate
     private var parsedSampleCount = 0
     private var enqueuedSampleCount = 0
     private var lastFragmentBytes = 0
-    private var pacedFrames: [CMSampleBuffer] = []
+    private var pacedFrames: [IvideonQueuedFrame] = []
     private var pacedPlaybackActive = false
+    private var droppedQueuedFrames = 0
+    private var queueTrimEvents = 0
+    private var peakQueueDepth = 0
     private var diagnosticHeadline = "Подключение к Ivideon…"
     private var diagnosticsTimer: Timer?
     private var lastDiagnosticsRenderAt: CFTimeInterval = 0
@@ -566,7 +576,8 @@ final class IvideonFullscreenViewController: UIViewController, WebSocketDelegate
         @unknown default: layerState = "unknown"
         }
         let layerError = videoLayer.error.map { $0.localizedDescription } ?? "нет"
-        let queueDescription = playbackMode.isPaced && !playerEngine.usesVideoToolbox ? "Очередь приложения: \(pacedFrames.count)" : "Очередь приложения: отключена"
+        let queuePolicy = queueLimit.map { "лимит \($0)" } ?? "без лимита"
+        let queueDescription = playbackMode.isPaced && !playerEngine.usesVideoToolbox ? "Очередь: \(pacedFrames.count) (\(queuePolicy), пик \(peakQueueDepth)) · удалено GOP-кадров: \(droppedQueuedFrames)" : "Очередь приложения: отключена"
         let layerReady = videoLayer.isReadyForMoreMediaData ? "готов" : "занят"
         let metalQueue = metalRenderer.map { " · очередь Metal: \($0.pendingFrameCount)" } ?? ""
         status.text = "\(diagnosticHeadline)\nПлеер: \(playerEngine.rawValue)\nРежим: \(playbackMode.rawValue)\n\(queueDescription) · слой: \(layerReady)\nПакеты: \(binaryMessageCount) · кадров разобрано: \(parsedSampleCount) · отправлено: \(enqueuedSampleCount) · VT декодировано: \(videoToolboxFrameCount)\(metalQueue)\nИнтервал пакетов: \(Int(lastFragmentGapMs)) мс (макс. \(Int(maxFragmentGapMs)))\nРазбор: \(Int(lastParseDurationMs)) мс (макс. \(Int(maxParseDurationMs))) · ожидание main: \(Int(lastMainQueueDelayMs)) мс (макс. \(Int(maxMainQueueDelayMs)))\nAVSampleBufferDisplayLayer: \(layerState) · ошибка: \(layerError)"
@@ -887,9 +898,11 @@ final class IvideonFullscreenViewController: UIViewController, WebSocketDelegate
                 // Paced mode starts as soon as the first frames arrive.
                 // Frames are queued and submitted one-by-one using their media durations,
                 // without waiting for a four-second prebuffer.
-                for (frame, _) in readySamples {
-                    self.pacedFrames.append(frame)
+                for (frame, isSync) in readySamples {
+                    self.pacedFrames.append(IvideonQueuedFrame(sample: frame, isSync: isSync))
                 }
+                self.peakQueueDepth = max(self.peakQueueDepth, self.pacedFrames.count)
+                self.trimPacedQueueAtKeyframeIfNeeded()
                 if !self.pacedPlaybackActive && !self.pacedFrames.isEmpty {
                     self.pacedPlaybackActive = true
                     self.playNextPacedFrame()
@@ -901,6 +914,21 @@ final class IvideonFullscreenViewController: UIViewController, WebSocketDelegate
         }
     }
 
+    // Удаляем только целые старые GOP на границе следующего ключевого кадра.
+    // Если следующего keyframe ещё нет, очередь временно превышает лимит:
+    // произвольные P/B-кадры не выбрасываем, чтобы не ломать H.264 reference chain.
+    private func trimPacedQueueAtKeyframeIfNeeded() {
+        guard let limit = queueLimit, limit > 0, pacedFrames.count > limit else { return }
+        guard let nextKeyframe = pacedFrames.indices.dropFirst().first(where: { pacedFrames[$0].isSync }) else {
+            return
+        }
+        let removed = nextKeyframe
+        pacedFrames.removeFirst(removed)
+        droppedQueuedFrames += removed
+        queueTrimEvents += 1
+        updateDiagnostics("Очередь ограничена на границе ключевого кадра · удалено \(removed), осталось \(pacedFrames.count)")
+    }
+
     private func playNextPacedFrame() {
         guard !stopped, pacedPlaybackActive else { return }
         guard !pacedFrames.isEmpty else {
@@ -908,10 +936,10 @@ final class IvideonFullscreenViewController: UIViewController, WebSocketDelegate
             updateDiagnostics("Очередь пуста · ждём следующие кадры")
             return
         }
-        let frame = pacedFrames.removeFirst()
-        videoLayer.enqueue(frame)
+        let queuedFrame = pacedFrames.removeFirst()
+        videoLayer.enqueue(queuedFrame.sample)
         enqueuedSampleCount += 1
-        let seconds = CMTimeGetSeconds(CMSampleBufferGetDuration(frame))
+        let seconds = CMTimeGetSeconds(CMSampleBufferGetDuration(queuedFrame.sample))
         let baseDelay = seconds.isFinite && seconds > 0 ? min(max(seconds, 0.005), 0.25) : 1.0 / 25.0
         let delay = min(max(baseDelay * playbackMode.delayMultiplier, 0.003), 0.5)
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
