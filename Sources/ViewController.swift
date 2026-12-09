@@ -743,9 +743,19 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
     }
 
     @objc private func openIvideonCamera() {
-        let controller = IvideonFullscreenViewController()
-        controller.modalPresentationStyle = .fullScreen
-        present(controller, animated: true)
+        // Видео вынесено в отдельное приложение, чтобы декодер и Starscream
+        // не загружались вместе с MY HOME и не могли сорвать его запуск.
+        guard let url = URL(string: "ivideontest://open") else { return }
+        UIApplication.shared.open(url, options: [:]) { [weak self] opened in
+            guard !opened else { return }
+            let alert = UIAlertController(
+                title: "Ivideon Test не установлен",
+                message: "Установите отдельное приложение Ivideon Test, затем откройте камеру этой кнопкой.",
+                preferredStyle: .alert
+            )
+            alert.addAction(UIAlertAction(title: "Понятно", style: .default))
+            self?.present(alert, animated: true)
+        }
     }
 
     private func makeDeviceButton(_ device: YandexDevice, index: Int) -> UIButton {
