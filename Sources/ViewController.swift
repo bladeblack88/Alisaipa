@@ -34,6 +34,8 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
     private var qrButton: UIButton!
     private var editButton: UIButton!
     private var cameraButton: UIButton!
+    private var securityButton: UIButton!
+    private var isArmingSecurity = false
     private var embeddedCameraController: IvideonFullscreenViewController?
     private let climateTemperatureLabel = UILabel()
     private let climateHumidityLabel = UILabel()
@@ -98,7 +100,7 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         view.backgroundColor = UIColor(red: 0.035, green: 0.047, blue: 0.09, alpha: 1)
         let root = UIStackView()
         root.axis = .vertical
-        root.spacing = 16
+        root.spacing = 12
         root.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(root)
         NSLayoutConstraint.activate([
@@ -167,7 +169,7 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
             deviceListStack.widthAnchor.constraint(equalTo: deviceScrollView.frameLayoutGuide.widthAnchor, constant: -24)
         ])
         root.addArrangedSubview(deviceScrollView)
-        deviceScrollView.heightAnchor.constraint(greaterThanOrEqualToConstant: 260).isActive = true
+        deviceScrollView.heightAnchor.constraint(greaterThanOrEqualToConstant: 190).isActive = true
         startupCheckpoint("buildInterface: список устройств")
 
         startupCheckpoint("buildInterface: начало карточки климата")
@@ -348,12 +350,34 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         ])
 
 
+        securityButton = UIButton(type: .custom)
+        securityButton.setTitle("ПОСТАНОВКА НА ОХРАНУ", for: .normal)
+        securityButton.setTitleColor(.white, for: .normal)
+        securityButton.titleLabel?.font = UIFont.systemFont(ofSize: 22, weight: .heavy)
+        securityButton.titleLabel?.adjustsFontSizeToFitWidth = true
+        securityButton.titleLabel?.minimumScaleFactor = 0.75
+        securityButton.backgroundColor = UIColor(red: 0.58, green: 0.035, blue: 0.10, alpha: 1)
+        securityButton.layer.cornerRadius = 16
+        securityButton.layer.borderWidth = 1.5
+        securityButton.layer.borderColor = UIColor(red: 1, green: 0.22, blue: 0.30, alpha: 0.95).cgColor
+        securityButton.layer.shadowColor = UIColor(red: 1, green: 0.10, blue: 0.22, alpha: 1).cgColor
+        securityButton.layer.shadowOpacity = 0.42
+        securityButton.layer.shadowRadius = 12
+        securityButton.layer.shadowOffset = .zero
+        securityButton.heightAnchor.constraint(equalToConstant: 76).isActive = true
+        securityButton.addTarget(self, action: #selector(armSecurityTapped), for: .touchUpInside)
+        root.addArrangedSubview(securityButton)
+
         let bottomDashboardRow = UIStackView(arrangedSubviews: [climateWeatherStack, cameraButton])
         bottomDashboardRow.axis = .horizontal
         bottomDashboardRow.alignment = .bottom
-        bottomDashboardRow.distribution = .fillEqually
+        bottomDashboardRow.distribution = .fill
         bottomDashboardRow.spacing = 10
         root.addArrangedSubview(bottomDashboardRow)
+        NSLayoutConstraint.activate([
+            climateWeatherStack.widthAnchor.constraint(equalTo: bottomDashboardRow.widthAnchor, multiplier: 0.38, constant: -3.8),
+            cameraButton.widthAnchor.constraint(equalTo: bottomDashboardRow.widthAnchor, multiplier: 0.62, constant: -6.2)
+        ])
         startupCheckpoint("buildInterface: погода и встроенная камера добавлены")
 
         diagnosticsView.translatesAutoresizingMaskIntoConstraints = false
@@ -1036,6 +1060,65 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
             ? (device.isOn == true ? "● ВКЛЮЧЕНО" : (device.isOn == false ? "○ ВЫКЛЮЧЕНО" : "СОСТОЯНИЕ — ?"))
             : device.metrics.joined(separator: "  ·  ")
         state?.textColor = isOn ? (device.metrics.isEmpty ? accent : UIColor(red: 0.30, green: 1.0, blue: 0.82, alpha: 1)) : UIColor(white: 0.58, alpha: 1)
+    }
+
+    @objc private func armSecurityTapped() {
+        guard !isArmingSecurity else { return }
+
+        // Выключаем только устройства, оставленные на главном экране.
+        // Скрытые в редакторе плитки не входят в этот список.
+        let targets = orderedDeviceIndices
+            .map { devices[$0] }
+            .filter {
+                !hiddenDeviceIDs.contains($0.id) &&
+                $0.supportsOnOff &&
+                $0.isAvailable != false &&
+                $0.isOn != false &&
+                !pendingDeviceActions.contains($0.id)
+            }
+
+        guard !targets.isEmpty else {
+            securityButton.setTitle("ВСЁ УЖЕ ВЫКЛЮЧЕНО", for: .normal)
+            return
+        }
+
+        isArmingSecurity = true
+        securityButton.isEnabled = false
+        securityButton.alpha = 0.72
+        securityButton.setTitle("ВЫКЛЮЧАЕМ УСТРОЙСТВА…", for: .normal)
+
+        let group = DispatchGroup()
+        var failedCount = 0
+
+        for device in targets {
+            pendingDeviceActions.insert(device.id)
+            group.enter()
+            QuasarAPI.shared.setPower(device: device, on: false) { [weak self] result in
+                DispatchQueue.main.async {
+                    guard let self = self else {
+                        group.leave()
+                        return
+                    }
+                    self.pendingDeviceActions.remove(device.id)
+                    if case .failure = result {
+                        failedCount += 1
+                    }
+                    group.leave()
+                }
+            }
+        }
+
+        group.notify(queue: .main) { [weak self] in
+            guard let self = self else { return }
+            self.isArmingSecurity = false
+            self.securityButton.isEnabled = true
+            self.securityButton.alpha = 1
+            self.securityButton.setTitle(
+                failedCount == 0 ? "ОХРАНА ПОСТАВЛЕНА" : "ОШИБОК ВЫКЛЮЧЕНИЯ: \(failedCount)",
+                for: .normal
+            )
+            self.refreshDevices()
+        }
     }
 
     @objc private func deviceButtonTapped(_ sender: UIButton) {
