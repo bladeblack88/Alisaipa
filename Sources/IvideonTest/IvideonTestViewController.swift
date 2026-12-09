@@ -2,6 +2,7 @@ import UIKit
 
 final class IvideonTestViewController: UIViewController {
     private let titleLabel = UILabel()
+    private let versionLabel = UILabel()
     private let statusLabel = UILabel()
 
     private let tests: [(String, Bool)] = [
@@ -18,6 +19,11 @@ final class IvideonTestViewController: UIViewController {
         titleLabel.font = .systemFont(ofSize: 25, weight: .bold)
         titleLabel.textAlignment = .center
         titleLabel.adjustsFontSizeToFitWidth = true
+
+        versionLabel.text = "НОВАЯ СБОРКА · AUDIO A/B · BUILD 2"
+        versionLabel.textColor = UIColor(red: 0.45, green: 0.95, blue: 0.70, alpha: 1)
+        versionLabel.font = .systemFont(ofSize: 13, weight: .heavy)
+        versionLabel.textAlignment = .center
 
         statusLabel.text = "Сравни два одинаковых видеорежима 0,90× без лимита очереди. Отличается только запрос аудиодорожки у сервера. Звук в этом тесте не воспроизводится — проверяем, влияет ли сама аудиодорожка на паузы видео. Каждый режим проверь 1–2 минуты."
         statusLabel.textColor = UIColor(white: 0.85, alpha: 1)
@@ -57,10 +63,10 @@ final class IvideonTestViewController: UIViewController {
             rows.widthAnchor.constraint(equalTo: scroll.frameLayoutGuide.widthAnchor)
         ])
 
-        let stack = UIStackView(arrangedSubviews: [titleLabel, statusLabel, scroll])
+        let stack = UIStackView(arrangedSubviews: [titleLabel, versionLabel, statusLabel, scroll])
         stack.axis = .vertical
         stack.alignment = .fill
-        stack.spacing = 16
+        stack.spacing = 12
         stack.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(stack)
 
