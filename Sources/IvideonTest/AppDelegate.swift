@@ -7,7 +7,7 @@ class IvideonTestAppDelegate: UIResponder, UIApplicationDelegate {
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
         let window = UIWindow(frame: UIScreen.main.bounds)
-        window.rootViewController = IvideonTestViewController()
+        window.rootViewController = IvideonFullscreenViewController(videoCodec: "h264", playbackMode: .pace080, compactMode: true)
         window.makeKeyAndVisible()
         self.window = window
         return true
@@ -16,7 +16,6 @@ class IvideonTestAppDelegate: UIResponder, UIApplicationDelegate {
     func application(_ app: UIApplication, open url: URL,
                      options: [UIApplication.OpenURLOptionsKey: Any] = [:]) -> Bool {
         if url.scheme == "ivideontest" {
-            (window?.rootViewController as? IvideonTestViewController)?.showLaunchMessage()
             return true
         }
         return false
