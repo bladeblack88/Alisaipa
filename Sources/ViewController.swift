@@ -211,7 +211,6 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         startupCheckpoint("buildInterface: перед ограничениями климата")
         NSLayoutConstraint.activate([
             climateCard.heightAnchor.constraint(equalToConstant: 58),
-            climateCard.widthAnchor.constraint(equalTo: root.widthAnchor, multiplier: 0.5),
             climateValues.leadingAnchor.constraint(equalTo: climateCard.leadingAnchor, constant: 8),
             climateValues.trailingAnchor.constraint(equalTo: climateCard.trailingAnchor, constant: -8),
             climateValues.topAnchor.constraint(equalTo: climateCard.topAnchor, constant: 4),
@@ -294,7 +293,6 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         weatherCard.addSubview(weatherContent)
         NSLayoutConstraint.activate([
             weatherCard.heightAnchor.constraint(equalToConstant: 148),
-            weatherCard.widthAnchor.constraint(equalTo: root.widthAnchor, multiplier: 0.5),
             weatherContent.leadingAnchor.constraint(equalTo: weatherCard.leadingAnchor, constant: 7),
             weatherContent.trailingAnchor.constraint(equalTo: weatherCard.trailingAnchor, constant: -7),
             weatherContent.topAnchor.constraint(equalTo: weatherCard.topAnchor, constant: 6),
@@ -307,6 +305,10 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         climateWeatherStack.distribution = .fill
         climateWeatherStack.spacing = 4
         root.addArrangedSubview(climateWeatherStack)
+        NSLayoutConstraint.activate([
+            weatherCard.widthAnchor.constraint(equalTo: root.widthAnchor, multiplier: 0.5),
+            climateCard.widthAnchor.constraint(equalTo: root.widthAnchor, multiplier: 0.5)
+        ])
         startupCheckpoint("buildInterface: карточка погоды добавлена")
 
         cameraButton = UIButton(type: .custom)
