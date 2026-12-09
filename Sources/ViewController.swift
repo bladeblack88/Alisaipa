@@ -324,10 +324,11 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         cameraButton.setTitleColor(UIColor(red: 0.55, green: 0.83, blue: 1, alpha: 1), for: .normal)
         cameraButton.titleLabel?.font = UIFont.systemFont(ofSize: 14, weight: .bold)
         cameraButton.heightAnchor.constraint(equalToConstant: 48).isActive = true
-        cameraButton.widthAnchor.constraint(equalTo: root.widthAnchor, multiplier: 0.5).isActive = true
         cameraButton.addTarget(self, action: #selector(openIvideonCamera), for: .touchUpInside)
         root.addArrangedSubview(cameraButton)
-        startupCheckpoint("buildInterface: кнопка камеры")
+        startupCheckpoint("buildInterface: кнопка камеры добавлена")
+        cameraButton.widthAnchor.constraint(equalTo: root.widthAnchor, multiplier: 0.5).isActive = true
+        startupCheckpoint("buildInterface: ширина кнопки камеры настроена")
 
         diagnosticsView.translatesAutoresizingMaskIntoConstraints = false
         diagnosticsView.backgroundColor = UIColor(white: 0.10, alpha: 1)
