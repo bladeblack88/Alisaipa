@@ -34,7 +34,6 @@ targets:
     platform: iOS
     sources:
       - path: Sources/IvideonTest
-      - path: Sources/IvideonAPI.swift
     dependencies:
       - package: Starscream
         product: Starscream
