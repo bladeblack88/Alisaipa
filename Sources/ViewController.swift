@@ -306,8 +306,8 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         climateWeatherStack.distribution = .fill
         climateWeatherStack.spacing = 4
         NSLayoutConstraint.activate([
-            weatherCard.widthAnchor.constraint(equalTo: root.widthAnchor, multiplier: 0.5),
-            climateCard.widthAnchor.constraint(equalTo: root.widthAnchor, multiplier: 0.5)
+            weatherCard.widthAnchor.constraint(equalTo: climateWeatherStack.widthAnchor),
+            climateCard.widthAnchor.constraint(equalTo: climateWeatherStack.widthAnchor)
         ])
 
         // Compact live camera tile, using the proven 0.80× paced H.264 mode.
