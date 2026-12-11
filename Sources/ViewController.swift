@@ -80,7 +80,7 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
             }
             self.refreshDevices()
             self.refreshWeather()
-            self.refreshTimer = Timer.scheduledTimer(withTimeInterval: 8, repeats: true) { [weak self] _ in
+            self.refreshTimer = Timer.scheduledTimer(withTimeInterval: 25, repeats: true) { [weak self] _ in
                 self?.refreshDevices()
             }
             self.weatherRefreshTimer = Timer.scheduledTimer(withTimeInterval: 10800, repeats: true) { [weak self] _ in
@@ -196,16 +196,23 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         }
         startupCheckpoint("buildInterface: стиль климата настроен")
         startupCheckpoint("buildInterface: перед созданием climateValues")
-        cameraAudioButton.setTitle("🔊", for: .normal)
-        cameraAudioButton.titleLabel?.font = UIFont.systemFont(ofSize: 20, weight: .bold)
-        cameraAudioButton.backgroundColor = UIColor(white: 0.02, alpha: 0.38)
-        cameraAudioButton.layer.cornerRadius = 8
-        cameraAudioButton.accessibilityLabel = "Выключить звук камеры"
-        cameraAudioButton.widthAnchor.constraint(equalToConstant: 34).isActive = true
-        cameraAudioButton.heightAnchor.constraint(equalToConstant: 34).isActive = true
+        cameraAudioButton.setTitle(cameraAudioEnabled ? "◖))" : "◖×", for: .normal)
+        cameraAudioButton.setTitleColor(UIColor(red: 0.35, green: 1, blue: 0.86, alpha: 1), for: .normal)
+        cameraAudioButton.titleLabel?.font = UIFont.systemFont(ofSize: 17, weight: .heavy)
+        cameraAudioButton.backgroundColor = UIColor(red: 0.025, green: 0.16, blue: 0.17, alpha: 1)
+        cameraAudioButton.layer.cornerRadius = 11
+        cameraAudioButton.layer.borderWidth = 1.3
+        cameraAudioButton.layer.borderColor = UIColor(red: 0.12, green: 0.98, blue: 0.84, alpha: 0.8).cgColor
+        cameraAudioButton.layer.shadowColor = UIColor(red: 0.12, green: 0.98, blue: 0.84, alpha: 1).cgColor
+        cameraAudioButton.layer.shadowOpacity = 0.34
+        cameraAudioButton.layer.shadowRadius = 8
+        cameraAudioButton.layer.shadowOffset = .zero
+        cameraAudioButton.accessibilityLabel = cameraAudioEnabled ? "Выключить звук камеры" : "Включить звук камеры"
+        cameraAudioButton.widthAnchor.constraint(equalToConstant: 46).isActive = true
+        cameraAudioButton.heightAnchor.constraint(equalToConstant: 58).isActive = true
         cameraAudioButton.addTarget(self, action: #selector(toggleCameraAudio), for: .touchUpInside)
-        // Кнопка звука — отдельный элемент справа от датчика температуры.
-        let climateValues = UIStackView(arrangedSubviews: [climateTemperatureLabel, cameraAudioButton, climateHumidityLabel])
+        // Датчики остаются рядом друг с другом; переключатель вынесен в отдельный блок между ними и камерой.
+        let climateValues = UIStackView(arrangedSubviews: [climateTemperatureLabel, climateHumidityLabel])
         startupCheckpoint("buildInterface: climateValues создан")
         climateValues.axis = .horizontal
         climateValues.alignment = .center
@@ -380,15 +387,16 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         securityButton.addTarget(self, action: #selector(armSecurityTapped), for: .touchUpInside)
         root.addArrangedSubview(securityButton)
 
-        let bottomDashboardRow = UIStackView(arrangedSubviews: [climateWeatherStack, cameraButton])
+        let bottomDashboardRow = UIStackView(arrangedSubviews: [climateWeatherStack, cameraAudioButton, cameraButton])
         bottomDashboardRow.axis = .horizontal
-        bottomDashboardRow.alignment = .bottom
+        bottomDashboardRow.alignment = .center
         bottomDashboardRow.distribution = .fill
         bottomDashboardRow.spacing = 10
         root.addArrangedSubview(bottomDashboardRow)
         NSLayoutConstraint.activate([
-            climateWeatherStack.widthAnchor.constraint(equalTo: bottomDashboardRow.widthAnchor, multiplier: 0.38, constant: -3.8),
-            cameraButton.widthAnchor.constraint(equalTo: bottomDashboardRow.widthAnchor, multiplier: 0.62, constant: -6.2)
+            climateWeatherStack.widthAnchor.constraint(equalTo: bottomDashboardRow.widthAnchor, multiplier: 0.34),
+            cameraAudioButton.widthAnchor.constraint(equalToConstant: 46),
+            cameraButton.widthAnchor.constraint(equalTo: bottomDashboardRow.widthAnchor, multiplier: 0.56)
         ])
         startupCheckpoint("buildInterface: погода и встроенная камера добавлены")
 
@@ -843,7 +851,7 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
     @objc private func toggleCameraAudio() {
         cameraAudioEnabled.toggle()
         embeddedCameraController?.audioEnabled = cameraAudioEnabled
-        cameraAudioButton.setTitle(cameraAudioEnabled ? "🔊" : "🔇", for: .normal)
+        cameraAudioButton.setTitle(cameraAudioEnabled ? "◖))" : "◖×", for: .normal)
         cameraAudioButton.accessibilityLabel = cameraAudioEnabled ? "Выключить звук камеры" : "Включить звук камеры"
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
         DiagnosticsLogger.shared.write(cameraAudioEnabled ? "ЗВУК КАМЕРЫ: включён" : "ЗВУК КАМЕРЫ: выключен")
