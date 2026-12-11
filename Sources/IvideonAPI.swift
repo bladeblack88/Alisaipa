@@ -132,9 +132,9 @@ final class IvideonAPI {
                 if let success = json?["success"] as? Bool, !success {
                     throw self.error(json?["message"] as? String ?? "Ivideon не создал поток")
                 }
-                guard let result = json?["result"] as? [String: Any],
-                      let rawURL = result["url"] as? String,
-                      let url = URL(string: rawURL) else {
+                let result = json?["result"] as? [String: Any]
+                let rawURL = (result?["url"] as? String) ?? (json?["url"] as? String)
+                guard let value = rawURL, let url = URL(string: value) else {
                     throw self.error("Ivideon не вернул URL видеопотока")
                 }
                 let scheme = url.scheme?.lowercased() ?? ""
