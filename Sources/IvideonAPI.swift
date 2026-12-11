@@ -1161,27 +1161,34 @@ final class IvideonFullscreenViewController: UIViewController, WebSocketDelegate
 
     private func playNextPacedFrame() {
         guard !stopped, pacedPlaybackActive else { return }
-
-        // AVSampleBufferDisplayLayer already schedules presentation from each
-        // sample's PTS/duration. Do not add a second per-frame timer here:
-        // timer jitter accumulates and makes a live stream fall behind.
-        // Feed only while the layer reports capacity; its readiness is the
-        // back-pressure signal for the application queue.
-        while !pacedFrames.isEmpty && videoLayer.isReadyForMoreMediaData {
-            let queuedFrame = pacedFrames.removeFirst()
-            videoLayer.enqueue(queuedFrame.sample)
-            enqueuedSampleCount += 1
-        }
-
-        if pacedFrames.isEmpty {
+        guard !pacedFrames.isEmpty else {
             pacedPlaybackActive = false
-            updateDiagnostics("Очередь передана дисплейному слою · ждём следующие кадры")
+            updateDiagnostics("Очередь пуста · ждём следующие кадры")
             return
         }
 
-        // The display layer is temporarily full. Retry readiness shortly;
-        // this is back-pressure polling, not frame-rate pacing.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.01) { [weak self] in
+        // Readiness only means the layer can accept a sample; it does NOT
+        // mean the sample should be presented immediately. On iOS 12, draining
+        // a whole fragment while readiness stays true can make frames appear
+        // in a burst after a long still interval. Pace one sample at a time.
+        guard videoLayer.isReadyForMoreMediaData else {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.01) { [weak self] in
+                self?.playNextPacedFrame()
+            }
+            return
+        }
+
+        let queuedFrame = pacedFrames.removeFirst()
+        videoLayer.enqueue(queuedFrame.sample)
+        enqueuedSampleCount += 1
+
+        let seconds = CMTimeGetSeconds(CMSampleBufferGetDuration(queuedFrame.sample))
+        let baseDelay = seconds.isFinite && seconds > 0
+            ? min(max(seconds, 0.005), 0.25)
+            : 1.0 / 25.0
+        let delay = min(max(baseDelay * playbackMode.delayMultiplier, 0.003), 0.5)
+
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
             self?.playNextPacedFrame()
         }
     }
