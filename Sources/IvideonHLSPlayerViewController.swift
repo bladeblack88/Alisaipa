@@ -94,7 +94,7 @@ final class IvideonHLSPlayerViewController: UIViewController {
         player.automaticallyWaitsToMinimizeStalling = false
         player.isMuted = !audioEnabled
         let layer = AVPlayerLayer(player: player)
-        layer.videoGravity = .resizeAspect
+        layer.videoGravity = .resize
         layer.masksToBounds = true
         layer.frame = view.bounds
         view.layer.insertSublayer(layer, at: 0)
