@@ -40,6 +40,27 @@ final class IvideonAPI {
         }
     }
 
+    func hlsStreamURL(completion: @escaping (Result<URL, Error>) -> Void) {
+        guard let key = Bundle.main.object(forInfoDictionaryKey: "IvideonAPIKey") as? String,
+              !key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            completion(.failure(error("Не задан ключ Ivideon. Проверьте Secret IVIDEON_API_KEY в GitHub.")))
+            return
+        }
+        if let token = cachedToken {
+            requestHLSURL(token: token, completion: completion)
+        } else {
+            cloneAccessToken(apiKey: key) { [weak self] result in
+                switch result {
+                case .success(let token):
+                    self?.cachedToken = token
+                    self?.requestHLSURL(token: token, completion: completion)
+                case .failure(let failure):
+                    completion(.failure(failure))
+                }
+            }
+        }
+    }
+
     private func cloneAccessToken(apiKey: String, completion: @escaping (Result<String, Error>) -> Void) {
         var request = URLRequest(url: base.appendingPathComponent("api_keys").queryURL("op", "FIND"))
         request.httpMethod = "POST"
@@ -134,6 +155,51 @@ final class IvideonAPI {
                 }
                 completion(.success(url))
             } catch { completion(.failure(error)) }
+        }.resume()
+    }
+
+    private func requestHLSURL(token: String, completion: @escaping (Result<URL, Error>) -> Void) {
+        var components = URLComponents(
+            url: base.appendingPathComponent("cameras").appendingPathComponent(cameraID).appendingPathComponent("live_stream"),
+            resolvingAgainstBaseURL: false
+        )!
+        components.queryItems = [
+            URLQueryItem(name: "op", value: "GET"),
+            URLQueryItem(name: "access_token", value: token),
+            URLQueryItem(name: "q", value: "2"),
+            URLQueryItem(name: "format", value: "hls"),
+            URLQueryItem(name: "streams", value: "both"),
+            URLQueryItem(name: "video_codecs", value: "h264"),
+            URLQueryItem(name: "audio_codecs", value: "aac,mp3")
+        ]
+        var request = URLRequest(url: components.url!)
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
+        session.dataTask(with: request) { [weak self] data, response, networkError in
+            if let networkError = networkError { completion(.failure(networkError)); return }
+            guard let self = self, let data = data, let http = response as? HTTPURLResponse else {
+                completion(.failure(self?.error("Пустой ответ Ivideon") ?? NSError(domain: "Ivideon", code: 13)))
+                return
+            }
+            guard (200..<300).contains(http.statusCode) else {
+                completion(.failure(self.apiError(data: data, response: response, label: "HLS live_stream")))
+                return
+            }
+            do {
+                let json = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+                if let success = json?["success"] as? Bool, !success {
+                    throw self.error(json?["message"] as? String ?? "Ivideon не создал HLS-поток")
+                }
+                guard let result = json?["result"] as? [String: Any],
+                      let rawURL = result["url"] as? String,
+                      let url = URL(string: rawURL),
+                      ["http", "https"].contains(url.scheme?.lowercased() ?? "") else {
+                    throw self.error("Ivideon не вернул HTTP-адрес HLS-потока")
+                }
+                completion(.success(url))
+            } catch {
+                completion(.failure(error))
+            }
         }.resume()
     }
 
