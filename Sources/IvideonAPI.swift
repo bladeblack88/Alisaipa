@@ -167,9 +167,11 @@ final class IvideonAPI {
             URLQueryItem(name: "op", value: "GET"),
             URLQueryItem(name: "access_token", value: token),
             URLQueryItem(name: "q", value: "2"),
+            URLQueryItem(name: "video_codecs", value: "h264"),
             URLQueryItem(name: "format", value: "hls"),
-            URLQueryItem(name: "streams", value: "image"),
-            URLQueryItem(name: "video_codecs", value: "h264")
+            URLQueryItem(name: "expect", value: "body"),
+            URLQueryItem(name: "streams", value: "both"),
+            URLQueryItem(name: "audio_codecs", value: "aac,mp3")
         ]
         var request = URLRequest(url: components.url!)
         request.setValue("application/json", forHTTPHeaderField: "Accept")
