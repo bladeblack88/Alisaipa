@@ -36,7 +36,9 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
     private var cameraButton: UIButton!
     private var securityButton: UIButton!
     private var isArmingSecurity = false
-    private var embeddedCameraController: IvideonFullscreenViewController?
+    private var embeddedCameraController: IvideonHLSPlayerViewController?
+    private var cameraAudioEnabled = true
+    private let cameraAudioButton = UIButton(type: .system)
     private let climateTemperatureLabel = UILabel()
     private let climateHumidityLabel = UILabel()
     private let weatherLabel = UILabel()
@@ -194,7 +196,19 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         }
         startupCheckpoint("buildInterface: стиль климата настроен")
         startupCheckpoint("buildInterface: перед созданием climateValues")
-        let climateValues = UIStackView(arrangedSubviews: [climateTemperatureLabel, climateHumidityLabel])
+        cameraAudioButton.setTitle("🔊", for: .normal)
+        cameraAudioButton.titleLabel?.font = UIFont.systemFont(ofSize: 20, weight: .bold)
+        cameraAudioButton.backgroundColor = UIColor(white: 0.02, alpha: 0.38)
+        cameraAudioButton.layer.cornerRadius = 8
+        cameraAudioButton.accessibilityLabel = "Выключить звук камеры"
+        cameraAudioButton.widthAnchor.constraint(equalToConstant: 34).isActive = true
+        cameraAudioButton.heightAnchor.constraint(equalToConstant: 34).isActive = true
+        cameraAudioButton.addTarget(self, action: #selector(toggleCameraAudio), for: .touchUpInside)
+        let climateTemperatureGroup = UIStackView(arrangedSubviews: [climateTemperatureLabel, cameraAudioButton])
+        climateTemperatureGroup.axis = .horizontal
+        climateTemperatureGroup.alignment = .center
+        climateTemperatureGroup.spacing = 3
+        let climateValues = UIStackView(arrangedSubviews: [climateTemperatureGroup, climateHumidityLabel])
         startupCheckpoint("buildInterface: climateValues создан")
         climateValues.axis = .horizontal
         climateValues.alignment = .center
@@ -304,7 +318,7 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
             climateCard.widthAnchor.constraint(equalTo: climateWeatherStack.widthAnchor)
         ])
 
-        // Compact live camera tile, using the proven 0.80× paced H.264 mode.
+        // Compact live camera tile, using the tested HLS + AVPlayer pipeline.
         cameraButton = UIButton(type: .custom)
         cameraButton.backgroundColor = UIColor(red: 0.035, green: 0.12, blue: 0.20, alpha: 1)
         cameraButton.layer.cornerRadius = 13
@@ -318,7 +332,7 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         cameraButton.heightAnchor.constraint(equalToConstant: 340).isActive = true
         cameraButton.addTarget(self, action: #selector(openIvideonCamera), for: .touchUpInside)
 
-        let cameraController = IvideonFullscreenViewController(videoCodec: "h264", playbackMode: .pace080, compactMode: true)
+        let cameraController = IvideonHLSPlayerViewController(compactMode: true, audioEnabled: cameraAudioEnabled)
         embeddedCameraController = cameraController
         addChild(cameraController)
         cameraController.view.translatesAutoresizingMaskIntoConstraints = false
@@ -823,9 +837,18 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
     }
 
     @objc private func openIvideonCamera() {
-        let controller = IvideonFullscreenViewController(videoCodec: "h264", playbackMode: .pace080)
+        let controller = IvideonHLSPlayerViewController(compactMode: false, audioEnabled: cameraAudioEnabled)
         controller.modalPresentationStyle = .fullScreen
         present(controller, animated: true)
+    }
+
+    @objc private func toggleCameraAudio() {
+        cameraAudioEnabled.toggle()
+        embeddedCameraController?.audioEnabled = cameraAudioEnabled
+        cameraAudioButton.setTitle(cameraAudioEnabled ? "🔊" : "🔇", for: .normal)
+        cameraAudioButton.accessibilityLabel = cameraAudioEnabled ? "Выключить звук камеры" : "Включить звук камеры"
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        DiagnosticsLogger.shared.write(cameraAudioEnabled ? "ЗВУК КАМЕРЫ: включён" : "ЗВУК КАМЕРЫ: выключен")
     }
 
     private func makeDeviceButton(_ device: YandexDevice, index: Int) -> UIButton {
