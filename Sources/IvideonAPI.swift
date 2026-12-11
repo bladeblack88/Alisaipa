@@ -110,7 +110,7 @@ final class IvideonAPI {
             URLQueryItem(name: "format", value: format),\n            URLQueryItem(name: "expect", value: "body"),\n            URLQueryItem(name: "streams", value: "both")
         ]
         if audioEnabled {
-            components.queryItems?.append(URLQueryItem(name: "audio_codecs", value: "aac,mp3,pcma,pcmu"))
+            components.queryItems?.append(URLQueryItem(name: "audio_codecs", value: format == "hls" ? "aac,mp3" : "aac,mp3,pcma,pcmu"))
         }
         var request = URLRequest(url: components.url!)
         request.setValue("application/json", forHTTPHeaderField: "Accept")
