@@ -34,6 +34,7 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
     private var qrButton: UIButton!
     private var editButton: UIButton!
     private var cameraButton: UIButton!
+    private var cameraHeightConstraint: NSLayoutConstraint?
     private var securityButton: UIButton!
     private var isArmingSecurity = false
     private var embeddedCameraController: IvideonHLSPlayerViewController?
@@ -339,10 +340,23 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         cameraButton.layer.shadowRadius = 10
         cameraButton.layer.shadowOffset = .zero
         cameraButton.clipsToBounds = false
-        cameraButton.heightAnchor.constraint(equalToConstant: 340).isActive = true
+        let initialCameraHeight = cameraButton.heightAnchor.constraint(equalToConstant: 340)
+        initialCameraHeight.isActive = true
+        cameraHeightConstraint = initialCameraHeight
         cameraButton.addTarget(self, action: #selector(openIvideonCamera), for: .touchUpInside)
 
         let cameraController = IvideonHLSPlayerViewController(compactMode: true, audioEnabled: cameraAudioEnabled)
+        cameraController.onVideoSize = { [weak self] size in
+            guard let self = self, size.width > 0, size.height > 0 else { return }
+            self.cameraHeightConstraint?.isActive = false
+            let aspectHeight = self.cameraButton.heightAnchor.constraint(
+                equalTo: self.cameraButton.widthAnchor,
+                multiplier: size.height / size.width
+            )
+            aspectHeight.isActive = true
+            self.cameraHeightConstraint = aspectHeight
+            self.view.layoutIfNeeded()
+        }
         embeddedCameraController = cameraController
         addChild(cameraController)
         cameraController.view.translatesAutoresizingMaskIntoConstraints = false
