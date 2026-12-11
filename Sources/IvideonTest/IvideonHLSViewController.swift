@@ -34,7 +34,7 @@ final class IvideonHLSViewController: UIViewController {
 
         diagnosticsLabel.text = "HLS · AVPlayer\nОжидание статистики…"
         diagnosticsLabel.textColor = .white
-        diagnosticsLabel.font = .monospacedSystemFont(ofSize: 11, weight: .medium)
+        diagnosticsLabel.font = UIFont(name: "Menlo", size: 11) ?? UIFont.systemFont(ofSize: 11)
         diagnosticsLabel.numberOfLines = 0
         diagnosticsLabel.backgroundColor = UIColor.black.withAlphaComponent(0.68)
         diagnosticsLabel.layer.cornerRadius = 6
