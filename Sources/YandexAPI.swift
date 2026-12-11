@@ -215,6 +215,7 @@ final class YandexAPI {
         request.httpMethod = method
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.timeoutInterval = 8
         if let body = body {
             request.httpBody = try? JSONSerialization.data(withJSONObject: body, options: [])
         }
