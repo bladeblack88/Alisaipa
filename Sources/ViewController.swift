@@ -204,16 +204,14 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         cameraAudioButton.widthAnchor.constraint(equalToConstant: 34).isActive = true
         cameraAudioButton.heightAnchor.constraint(equalToConstant: 34).isActive = true
         cameraAudioButton.addTarget(self, action: #selector(toggleCameraAudio), for: .touchUpInside)
-        let climateTemperatureGroup = UIStackView(arrangedSubviews: [climateTemperatureLabel, cameraAudioButton])
-        climateTemperatureGroup.axis = .horizontal
-        climateTemperatureGroup.alignment = .center
-        climateTemperatureGroup.spacing = 3
-        let climateValues = UIStackView(arrangedSubviews: [climateTemperatureGroup, climateHumidityLabel])
+        // Кнопка звука — отдельный элемент справа от датчика температуры.
+        let climateValues = UIStackView(arrangedSubviews: [climateTemperatureLabel, cameraAudioButton, climateHumidityLabel])
         startupCheckpoint("buildInterface: climateValues создан")
         climateValues.axis = .horizontal
         climateValues.alignment = .center
-        climateValues.distribution = .fillEqually
+        climateValues.distribution = .fill
         climateValues.spacing = 8
+        climateTemperatureLabel.widthAnchor.constraint(equalTo: climateHumidityLabel.widthAnchor).isActive = true
         climateValues.translatesAutoresizingMaskIntoConstraints = false
         climateCard.addSubview(climateValues)
         startupCheckpoint("buildInterface: climateValues добавлен")
