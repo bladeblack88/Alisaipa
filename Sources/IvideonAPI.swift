@@ -134,8 +134,13 @@ final class IvideonAPI {
                 }
                 guard let result = json?["result"] as? [String: Any],
                       let rawURL = result["url"] as? String,
-                      let url = URL(string: rawURL), url.scheme?.lowercased() == "wss" else {
-                    throw self.error("Ivideon не вернул WebSocket-адрес видеопотока")
+                      let url = URL(string: rawURL) else {
+                    throw self.error("Ivideon не вернул URL видеопотока")
+                }
+                let scheme = url.scheme?.lowercased() ?? ""
+                let validScheme = format == "hls" ? ["https", "http"].contains(scheme) : scheme == "wss"
+                guard validScheme else {
+                    throw self.error(format == "hls" ? "Ivideon не вернул HTTP(S)-адрес HLS-потока" : "Ivideon не вернул WebSocket-адрес видеопотока")
                 }
                 completion(.success(url))
             } catch { completion(.failure(error)) }
