@@ -717,16 +717,12 @@ final class IvideonFullscreenViewController: UIViewController, WebSocketDelegate
         videoLayer.videoGravity = .resizeAspectFill
         videoLayer.backgroundColor = UIColor.black.cgColor
         view.layer.addSublayer(videoLayer)
-        renderSynchronizer.addRenderer(videoLayer)
+        // Keep videoLayer on its native host clock. The previous working
+        // SampleBuffer player did not attach AVSampleBufferDisplayLayer to a
+        // render synchronizer; on older iOS devices the synchronizer can hold
+        // the first frame even after its timebase rate is set.
+        // Audio remains on its own synchronizer clock.
         renderSynchronizer.addRenderer(audioRenderer)
-
-        // AVSampleBufferRenderSynchronizer starts with a paused timebase.
-        // Without explicitly starting it, the display layer can show its first
-        // decoded frame and then remain frozen. This must run in BOTH modes,
-        // including the video-only control mode and when audio setup fails.
-        let playbackTimebase = renderSynchronizer.timebase
-        CMTimebaseSetTime(playbackTimebase, time: .zero)
-        CMTimebaseSetRate(playbackTimebase, rate: 1.0)
 
         if playerEngine.usesVideoToolbox {
             do {
