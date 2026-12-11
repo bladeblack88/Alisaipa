@@ -18,14 +18,14 @@ final class IvideonAPI {
         session = URLSession(configuration: config)
     }
 
-    func liveStreamURL(videoCodec: String = "h264", audioEnabled: Bool = true, completion: @escaping (Result<URL, Error>) -> Void) {
+    func liveStreamURL(videoCodec: String = "h264", audioEnabled: Bool = true, format: String = "ws-fmp4", completion: @escaping (Result<URL, Error>) -> Void) {
         guard let key = Bundle.main.object(forInfoDictionaryKey: "IvideonAPIKey") as? String,
               !key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             completion(.failure(error("Не задан ключ Ivideon. Проверьте Secret IVIDEON_API_KEY в GitHub.")))
             return
         }
         if let token = cachedToken {
-            requestLiveURL(token: token, videoCodec: videoCodec, audioEnabled: audioEnabled) { [weak self] result in
+            requestLiveURL(token: token, videoCodec: videoCodec, audioEnabled: audioEnabled, format: format) { [weak self] result in
                 if case .failure = result { self?.cachedToken = nil }
                 completion(result)
             }
@@ -34,7 +34,7 @@ final class IvideonAPI {
                 switch result {
                 case .success(let token):
                     self?.cachedToken = token
-                    self?.requestLiveURL(token: token, videoCodec: videoCodec, audioEnabled: audioEnabled, completion: completion)
+                    self?.requestLiveURL(token: token, videoCodec: videoCodec, audioEnabled: audioEnabled, format: format, completion: completion)
                 case .failure(let failure): completion(.failure(failure))
                 }
             }
@@ -100,14 +100,14 @@ final class IvideonAPI {
         return nil
     }
 
-    private func requestLiveURL(token: String, videoCodec: String, audioEnabled: Bool, completion: @escaping (Result<URL, Error>) -> Void) {
+    private func requestLiveURL(token: String, videoCodec: String, audioEnabled: Bool, format: String, completion: @escaping (Result<URL, Error>) -> Void) {
         var components = URLComponents(url: base.appendingPathComponent("cameras").appendingPathComponent(cameraID).appendingPathComponent("live_stream"), resolvingAgainstBaseURL: false)!
         components.queryItems = [
             URLQueryItem(name: "op", value: "GET"),
             URLQueryItem(name: "access_token", value: token),
             URLQueryItem(name: "q", value: "2"),
             URLQueryItem(name: "video_codecs", value: videoCodec),
-            URLQueryItem(name: "format", value: "ws-fmp4")
+            URLQueryItem(name: "format", value: format),\n            URLQueryItem(name: "expect", value: "body"),\n            URLQueryItem(name: "streams", value: "both")
         ]
         if audioEnabled {
             components.queryItems?.append(URLQueryItem(name: "audio_codecs", value: "aac,mp3,pcma,pcmu"))
