@@ -80,7 +80,7 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
             }
             self.refreshDevices()
             self.refreshWeather()
-            self.refreshTimer = Timer.scheduledTimer(withTimeInterval: 25, repeats: true) { [weak self] _ in
+            self.refreshTimer = Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] _ in
                 self?.refreshDevices()
             }
             self.weatherRefreshTimer = Timer.scheduledTimer(withTimeInterval: 10800, repeats: true) { [weak self] _ in
@@ -1176,7 +1176,10 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
                 switch result {
                 case .success:
                     self.statusLabel.text = target ? "КОМАНДА ПРИНЯТА: ВКЛ" : "КОМАНДА ПРИНЯТА: ВЫКЛ"
-                    // Следующее плановое обновление сверит состояние с устройством.
+                    // Быстро сверяем фактическое состояние после подтверждения команды.
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
+                        self?.refreshDevices()
+                    }
                 case .failure(let error):
                     if let index = self.devices.firstIndex(where: { $0.id == device.id }) {
                         let current = self.devices[index]
