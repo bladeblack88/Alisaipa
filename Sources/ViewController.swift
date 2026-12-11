@@ -208,8 +208,6 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         cameraAudioButton.layer.shadowRadius = 8
         cameraAudioButton.layer.shadowOffset = .zero
         cameraAudioButton.accessibilityLabel = cameraAudioEnabled ? "Выключить звук камеры" : "Включить звук камеры"
-        cameraAudioButton.widthAnchor.constraint(equalToConstant: 46).isActive = true
-        cameraAudioButton.heightAnchor.constraint(equalToConstant: 44).isActive = true
         cameraAudioButton.translatesAutoresizingMaskIntoConstraints = false
         cameraAudioButton.addTarget(self, action: #selector(toggleCameraAudio), for: .touchUpInside)
         // Датчики остаются рядом друг с другом; переключатель вынесен в отдельный блок между ними и камерой.
