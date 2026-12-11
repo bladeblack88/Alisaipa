@@ -209,7 +209,8 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         cameraAudioButton.layer.shadowOffset = .zero
         cameraAudioButton.accessibilityLabel = cameraAudioEnabled ? "Выключить звук камеры" : "Включить звук камеры"
         cameraAudioButton.widthAnchor.constraint(equalToConstant: 46).isActive = true
-        cameraAudioButton.heightAnchor.constraint(equalToConstant: 58).isActive = true
+        cameraAudioButton.heightAnchor.constraint(equalToConstant: 44).isActive = true
+        cameraAudioButton.translatesAutoresizingMaskIntoConstraints = false
         cameraAudioButton.addTarget(self, action: #selector(toggleCameraAudio), for: .touchUpInside)
         // Датчики остаются рядом друг с другом; переключатель вынесен в отдельный блок между ними и камерой.
         let climateValues = UIStackView(arrangedSubviews: [climateTemperatureLabel, climateHumidityLabel])
@@ -221,14 +222,20 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         climateTemperatureLabel.widthAnchor.constraint(equalTo: climateHumidityLabel.widthAnchor).isActive = true
         climateValues.translatesAutoresizingMaskIntoConstraints = false
         climateCard.addSubview(climateValues)
+        cameraAudioButton.translatesAutoresizingMaskIntoConstraints = false
+        climateCard.addSubview(cameraAudioButton)
         startupCheckpoint("buildInterface: climateValues добавлен")
         startupCheckpoint("buildInterface: перед ограничениями климата")
         NSLayoutConstraint.activate([
             climateCard.heightAnchor.constraint(equalToConstant: 66),
             climateValues.leadingAnchor.constraint(equalTo: climateCard.leadingAnchor, constant: 8),
-            climateValues.trailingAnchor.constraint(equalTo: climateCard.trailingAnchor, constant: -8),
+            climateValues.trailingAnchor.constraint(equalTo: cameraAudioButton.leadingAnchor, constant: -8),
             climateValues.topAnchor.constraint(equalTo: climateCard.topAnchor, constant: 4),
-            climateValues.bottomAnchor.constraint(equalTo: climateCard.bottomAnchor, constant: -4)
+            climateValues.bottomAnchor.constraint(equalTo: climateCard.bottomAnchor, constant: -4),
+            cameraAudioButton.trailingAnchor.constraint(equalTo: climateCard.trailingAnchor, constant: -8),
+            cameraAudioButton.centerYAnchor.constraint(equalTo: climateCard.centerYAnchor),
+            cameraAudioButton.widthAnchor.constraint(equalToConstant: 46),
+            cameraAudioButton.heightAnchor.constraint(equalToConstant: 44)
         ])
         startupCheckpoint("buildInterface: ограничения климата активированы")
         startupCheckpoint("buildInterface: карточка климата создана")
@@ -387,16 +394,14 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         securityButton.addTarget(self, action: #selector(armSecurityTapped), for: .touchUpInside)
         root.addArrangedSubview(securityButton)
 
-        let bottomDashboardRow = UIStackView(arrangedSubviews: [climateWeatherStack, cameraAudioButton, cameraButton])
+        let bottomDashboardRow = UIStackView(arrangedSubviews: [climateWeatherStack, cameraButton])
         bottomDashboardRow.axis = .horizontal
         bottomDashboardRow.alignment = .center
         bottomDashboardRow.distribution = .fill
         bottomDashboardRow.spacing = 10
         root.addArrangedSubview(bottomDashboardRow)
         NSLayoutConstraint.activate([
-            climateWeatherStack.widthAnchor.constraint(equalTo: bottomDashboardRow.widthAnchor, multiplier: 0.34),
-            cameraAudioButton.widthAnchor.constraint(equalToConstant: 46),
-            cameraButton.widthAnchor.constraint(equalTo: bottomDashboardRow.widthAnchor, multiplier: 0.56)
+            cameraButton.widthAnchor.constraint(equalTo: climateWeatherStack.widthAnchor, multiplier: 56.0 / 44.0)
         ])
         startupCheckpoint("buildInterface: погода и встроенная камера добавлены")
 
@@ -1129,7 +1134,7 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         for device in targets {
             pendingDeviceActions.insert(device.id)
             group.enter()
-            QuasarAPI.shared.setPower(device: device, on: false) { [weak self] result in
+            self.setDevicePower(device: device, on: false) { [weak self] result in
                 DispatchQueue.main.async {
                     guard let self = self else {
                         group.leave()
@@ -1147,6 +1152,15 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
             self.securityButton.isEnabled = true
             self.securityButton.alpha = 1
              self.refreshDevices()
+        }
+    }
+
+    private func setDevicePower(device: YandexDevice, on: Bool,
+                                completion: @escaping (Result<Void, Error>) -> Void) {
+        if quasarConnected {
+            QuasarAPI.shared.setPower(device: device, on: on, completion: completion)
+        } else {
+            YandexAPI.shared.setPower(device: device, on: on, completion: completion)
         }
     }
 
@@ -1169,7 +1183,7 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         updateDeviceButton(sender, device: devices[sender.tag])
         updateTiles()
 
-        QuasarAPI.shared.setPower(device: device, on: target) { [weak self] result in
+        setDevicePower(device: device, on: target) { [weak self] result in
             DispatchQueue.main.async {
                 guard let self = self else { return }
                 self.pendingDeviceActions.remove(device.id)
