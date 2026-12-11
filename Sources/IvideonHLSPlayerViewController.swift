@@ -86,14 +86,15 @@ final class IvideonHLSPlayerViewController: UIViewController {
     private func createPlayer(url: URL) {
         let item = AVPlayerItem(url: url)
         // Низкий профиль HLS уменьшает нагрузку на сеть и декодер старого iPad.
-        item.preferredPeakBitRate = 240_000
-        item.preferredMaximumResolution = CGSize(width: 320, height: 240)
-        item.preferredForwardBufferDuration = 0.5
+        item.preferredPeakBitRate = 100_000
+        item.preferredMaximumResolution = CGSize(width: 160, height: 120)
+        item.preferredForwardBufferDuration = 0.25
         let player = AVPlayer(playerItem: item)
         player.automaticallyWaitsToMinimizeStalling = false
         player.isMuted = !audioEnabled
         let layer = AVPlayerLayer(player: player)
-        layer.videoGravity = .resizeAspect
+        layer.videoGravity = .resizeAspectFill
+        layer.masksToBounds = true
         layer.frame = view.bounds
         view.layer.insertSublayer(layer, at: 0)
         playerLayer = layer
