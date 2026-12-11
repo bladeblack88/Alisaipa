@@ -11,6 +11,9 @@ final class IvideonHLSViewController: UIViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .black
+        let audioSession = AVAudioSession.sharedInstance()
+        try? audioSession.setCategory(.playback, mode: .moviePlayback)
+        try? audioSession.setActive(true)
 
         closeButton.setTitle("ЗАКРЫТЬ", for: .normal)
         closeButton.setTitleColor(.white, for: .normal)
