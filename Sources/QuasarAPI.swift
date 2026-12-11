@@ -342,36 +342,65 @@ final class QuasarAPI {
     func prepareForActions() { fetchCSRF { _ in } }
 
     func setPower(device: YandexDevice, on: Bool, completion: @escaping (Result<Void, Error>) -> Void) {
-        // Quasar требует x-csrf-token для POST; без него отвечает HTTP 403.
-        fetchCSRF { csrfResult in
-            switch csrfResult {
-            case .failure(let error): completion(.failure(error))
+        // Quasar returns both singular and plural item_type values in device records.
+        let collection = device.itemType.hasSuffix("s") ? device.itemType : device.itemType + "s"
+        let path = "/m/user/\(collection)/\(device.id)/actions"
+        fetchCSRF { result in
+            switch result {
+            case .failure(let error):
+                completion(.failure(error))
             case .success(let csrf):
-                let path = "/m/user/\(device.itemType)s/\(device.id)/actions"
-                let body: [String: Any] = [
-                    "actions": [[
-                        "type": "devices.capabilities.on_off",
-                        "state": ["instance": "on", "value": on]
-                    ]]
-                ]
-                let data = try? JSONSerialization.data(withJSONObject: body, options: [])
-                self.request("POST", self.base + path,
-                             headers: ["Content-Type": "application/json", "x-csrf-token": csrf],
-                             body: data) { result in
-                    switch result {
-                    case .failure(let error): completion(.failure(error))
-                    case .success(let responseData):
-                        do {
-                            let object = try JSONSerialization.jsonObject(with: responseData, options: []) as? [String: Any] ?? [:]
-                            guard object["status"] as? String == "ok" else {
-                                completion(.failure(self.error("Яндекс не подтвердил команду устройству.")))
-                                return
-                            }
-                            DiagnosticsLogger.shared.write("QUASAR: команда \(on ? "ВКЛ" : "ВЫКЛ") отправлена устройству \(device.name)")
-                            completion(.success(()))
-                        } catch { completion(.failure(error)) }
+                self.performPowerAction(device: device, on: on, path: path,
+                                        csrf: csrf, retryAfterAuthFailure: true,
+                                        completion: completion)
+            }
+        }
+    }
+
+    private func performPowerAction(device: YandexDevice, on: Bool, path: String, csrf: String,
+                                    retryAfterAuthFailure: Bool,
+                                    completion: @escaping (Result<Void, Error>) -> Void) {
+        let body: [String: Any] = [
+            "actions": [[
+                "type": "devices.capabilities.on_off",
+                "state": ["instance": "on", "value": on]
+            ]]
+        ]
+        let data = try? JSONSerialization.data(withJSONObject: body, options: [])
+        DiagnosticsLogger.shared.write("QUASAR: отправка команды \(on ? "ВКЛ" : "ВЫКЛ") устройству «\(device.name)»")
+        request("POST", base + path,
+                headers: ["Content-Type": "application/json", "x-csrf-token": csrf],
+                body: data) { result in
+            switch result {
+            case .failure(let error):
+                let httpError = error as NSError
+                if retryAfterAuthFailure && httpError.domain == "QuasarHTTP" &&
+                    (httpError.code == 401 || httpError.code == 403) {
+                    DiagnosticsLogger.shared.write("QUASAR: CSRF отклонён HTTP \(httpError.code), обновляю токен и повторяю команду один раз")
+                    self.cachedCSRFToken = nil
+                    self.fetchCSRF { refreshed in
+                        switch refreshed {
+                        case .failure(let refreshError): completion(.failure(refreshError))
+                        case .success(let newCSRF):
+                            self.performPowerAction(device: device, on: on, path: path,
+                                                    csrf: newCSRF, retryAfterAuthFailure: false,
+                                                    completion: completion)
+                        }
                     }
+                } else {
+                    DiagnosticsLogger.shared.write("QUASAR: ошибка команды устройству «\(device.name)»: \(error.localizedDescription)")
+                    completion(.failure(error))
                 }
+            case .success(let responseData):
+                do {
+                    let object = try JSONSerialization.jsonObject(with: responseData, options: []) as? [String: Any] ?? [:]
+                    guard object["status"] as? String == "ok" else {
+                        completion(.failure(self.error("Яндекс не подтвердил команду устройству.")))
+                        return
+                    }
+                    DiagnosticsLogger.shared.write("QUASAR: команда \(on ? "ВКЛ" : "ВЫКЛ") принята устройством «\(device.name)»")
+                    completion(.success(()))
+                } catch { completion(.failure(error)) }
             }
         }
     }
@@ -413,6 +442,7 @@ final class QuasarAPI {
         var req = URLRequest(url: requestURL)
         req.httpMethod = method
         req.httpBody = body
+        req.timeoutInterval = 15
         for (key, value) in headers { req.setValue(value, forHTTPHeaderField: key) }
         session.dataTask(with: req) { data, response, networkError in
             if let networkError = networkError {
@@ -424,7 +454,8 @@ final class QuasarAPI {
                 return
             }
             guard (200...299).contains(http.statusCode) else {
-                completion(.failure(self.error("Яндекс вернул HTTP \(http.statusCode).")))
+                completion(.failure(NSError(domain: "QuasarHTTP", code: http.statusCode,
+                    userInfo: [NSLocalizedDescriptionKey: "Яндекс вернул HTTP \(http.statusCode)."])))
                 return
             }
             completion(.success(data))
