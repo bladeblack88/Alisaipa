@@ -11,6 +11,7 @@ final class IvideonHLSPlayerViewController: UIViewController {
     var audioEnabled: Bool {
         didSet { player?.isMuted = !audioEnabled }
     }
+    var onVideoSize: ((CGSize) -> Void)?
 
     init(compactMode: Bool = false, audioEnabled: Bool = true) {
         self.compactMode = compactMode
@@ -105,6 +106,15 @@ final class IvideonHLSPlayerViewController: UIViewController {
                 guard let self = self else { return }
                 switch item.status {
                 case .readyToPlay:
+                    // Подгоняем размер самого окна под реальные пропорции кадра.
+                    // Так весь кадр помещается без чёрных полос и без обрезки.
+                    if let track = item.asset.tracks(withMediaType: .video).first {
+                        let transformed = track.naturalSize.applying(track.preferredTransform)
+                        let size = CGSize(width: abs(transformed.width), height: abs(transformed.height))
+                        if size.width > 0, size.height > 0 {
+                            self.onVideoSize?(size)
+                        }
+                    }
                     if !self.compactMode {
                         self.statusLabel.isHidden = false
                         self.statusLabel.text = "Ivideon · HLS + AVPlayer"
