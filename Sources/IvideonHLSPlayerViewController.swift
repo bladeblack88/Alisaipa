@@ -78,6 +78,36 @@ final class IvideonHLSPlayerViewController: UIViewController {
     }
 
     private func startPlayback(url: URL) {
+        // Check the returned address before handing it to AVPlayer. Ivideon may
+        // return an API/error document instead of an HLS playlist.
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 15
+        request.setValue("application/vnd.apple.mpegurl, application/x-mpegURL, */*", forHTTPHeaderField: "Accept")
+        URLSession.shared.dataTask(with: request) { [weak self] data, response, networkError in
+            DispatchQueue.main.async {
+                guard let self = self else { return }
+                if let networkError = networkError {
+                    self.showPlaybackError("HLS: ошибка загрузки плейлиста · \(networkError.localizedDescription)")
+                    return
+                }
+                guard let data = data, let http = response as? HTTPURLResponse else {
+                    self.showPlaybackError("HLS: Ivideon вернул пустой ответ")
+                    return
+                }
+                let prefix = String(data: data.prefix(512), encoding: .utf8) ?? ""
+                guard (200..<300).contains(http.statusCode),
+                      prefix.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("#EXTM3U") else {
+                    let mime = http.value(forHTTPHeaderField: "Content-Type") ?? "не указан"
+                    let sample = prefix.replacingOccurrences(of: "\\n", with: " ").replacingOccurrences(of: "\\r", with: " ")
+                    self.showPlaybackError("HLS: плейлист не распознан · HTTP \(http.statusCode) · \(mime) · \(String(sample.prefix(140)))")
+                    return
+                }
+                self.createPlayer(url: url)
+            }
+        }.resume()
+    }
+
+    private func createPlayer(url: URL) {
         let item = AVPlayerItem(url: url)
         let player = AVPlayer(playerItem: item)
         player.isMuted = !audioEnabled
@@ -99,14 +129,27 @@ final class IvideonHLSPlayerViewController: UIViewController {
                     }
                     player.play()
                 case .failed:
-                    self.statusLabel.isHidden = false
-                    self.statusLabel.text = "Ошибка AVPlayer: \(item.error?.localizedDescription ?? "неизвестно")"
+                    let failure = item.error as NSError?
+                    let logEvent = item.errorLog()?.events.last
+                    var detail = "Ошибка AVPlayer: \(failure?.localizedDescription ?? "неизвестно")"
+                    if let failure = failure { detail += " [\(failure.domain):\(failure.code)]" }
+                    if let event = logEvent, event.errorStatusCode > 0 {
+                        detail += " · HTTP \(event.errorStatusCode)"
+                    }
+                    self.showPlaybackError(detail)
                 default:
                     break
                 }
             }
         }
         player.play()
+    }
+
+    private func showPlaybackError(_ message: String) {
+        statusLabel.isHidden = false
+        statusLabel.text = message
+        statusLabel.numberOfLines = 0
+        statusLabel.sizeToFit()
     }
 
     override func viewDidLayoutSubviews() {
