@@ -442,7 +442,7 @@ final class QuasarAPI {
         var req = URLRequest(url: requestURL)
         req.httpMethod = method
         req.httpBody = body
-        req.timeoutInterval = 15
+        req.timeoutInterval = 8
         for (key, value) in headers { req.setValue(value, forHTTPHeaderField: key) }
         session.dataTask(with: req) { data, response, networkError in
             if let networkError = networkError {
