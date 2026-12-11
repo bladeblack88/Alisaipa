@@ -210,7 +210,6 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         cameraAudioButton.accessibilityLabel = cameraAudioEnabled ? "Выключить звук камеры" : "Включить звук камеры"
         cameraAudioButton.translatesAutoresizingMaskIntoConstraints = false
         cameraAudioButton.addTarget(self, action: #selector(toggleCameraAudio), for: .touchUpInside)
-        // Датчики остаются рядом друг с другом; переключатель вынесен в отдельный блок между ними и камерой.
         let climateValues = UIStackView(arrangedSubviews: [climateTemperatureLabel, climateHumidityLabel])
         startupCheckpoint("buildInterface: climateValues создан")
         climateValues.axis = .horizontal
@@ -220,22 +219,23 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         climateTemperatureLabel.widthAnchor.constraint(equalTo: climateHumidityLabel.widthAnchor).isActive = true
         climateValues.translatesAutoresizingMaskIntoConstraints = false
         climateCard.addSubview(climateValues)
-        cameraAudioButton.translatesAutoresizingMaskIntoConstraints = false
-        climateCard.addSubview(cameraAudioButton)
         startupCheckpoint("buildInterface: climateValues добавлен")
-        startupCheckpoint("buildInterface: перед ограничениями климата")
         NSLayoutConstraint.activate([
             climateCard.heightAnchor.constraint(equalToConstant: 66),
             climateValues.leadingAnchor.constraint(equalTo: climateCard.leadingAnchor, constant: 8),
-            climateValues.trailingAnchor.constraint(equalTo: cameraAudioButton.leadingAnchor, constant: -8),
+            climateValues.trailingAnchor.constraint(equalTo: climateCard.trailingAnchor, constant: -8),
             climateValues.topAnchor.constraint(equalTo: climateCard.topAnchor, constant: 4),
-            climateValues.bottomAnchor.constraint(equalTo: climateCard.bottomAnchor, constant: -4),
-            cameraAudioButton.trailingAnchor.constraint(equalTo: climateCard.trailingAnchor, constant: -8),
-            cameraAudioButton.centerYAnchor.constraint(equalTo: climateCard.centerYAnchor),
-            cameraAudioButton.widthAnchor.constraint(equalToConstant: 46),
-            cameraAudioButton.heightAnchor.constraint(equalToConstant: 44)
+            climateValues.bottomAnchor.constraint(equalTo: climateCard.bottomAnchor, constant: -4)
         ])
-        startupCheckpoint("buildInterface: ограничения климата активированы")
+        // Переключатель — самостоятельная карточка с зазором, не часть датчика климата.
+        let climateControlRow = UIStackView(arrangedSubviews: [climateCard, cameraAudioButton])
+        climateControlRow.axis = .horizontal
+        climateControlRow.alignment = .center
+        climateControlRow.distribution = .fill
+        climateControlRow.spacing = 10
+        cameraAudioButton.widthAnchor.constraint(equalToConstant: 46).isActive = true
+        cameraAudioButton.heightAnchor.constraint(equalToConstant: 44).isActive = true
+        climateControlRow.heightAnchor.constraint(equalToConstant: 66).isActive = true
         startupCheckpoint("buildInterface: карточка климата создана")
         startupCheckpoint("buildInterface: начало карточки погоды")
         let weatherCard = UIView()
@@ -318,14 +318,14 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
             weatherContent.bottomAnchor.constraint(equalTo: weatherCard.bottomAnchor, constant: -6)
         ])
         startupCheckpoint("buildInterface: содержимое погоды создано")
-        let climateWeatherStack = UIStackView(arrangedSubviews: [weatherCard, climateCard])
+        let climateWeatherStack = UIStackView(arrangedSubviews: [weatherCard, climateControlRow])
         climateWeatherStack.axis = .vertical
         climateWeatherStack.alignment = .fill
         climateWeatherStack.distribution = .fill
         climateWeatherStack.spacing = 4
         NSLayoutConstraint.activate([
             weatherCard.widthAnchor.constraint(equalTo: climateWeatherStack.widthAnchor),
-            climateCard.widthAnchor.constraint(equalTo: climateWeatherStack.widthAnchor)
+            climateControlRow.widthAnchor.constraint(equalTo: climateWeatherStack.widthAnchor)
         ])
 
         // Compact live camera tile, using the tested HLS + AVPlayer pipeline.
@@ -1156,7 +1156,28 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
     private func setDevicePower(device: YandexDevice, on: Bool,
                                 completion: @escaping (Result<Void, Error>) -> Void) {
         if quasarConnected {
-            QuasarAPI.shared.setPower(device: device, on: on, completion: completion)
+            QuasarAPI.shared.setPower(device: device, on: on) { result in
+                switch result {
+                case .success:
+                    completion(.success(()))
+                case .failure(let quasarError):
+                    // Повторяем ту же целевую команду через официальный API.
+                    // on/off идемпотентен: повторная установка того же состояния безопасна.
+                    DiagnosticsLogger.shared.write("QUASAR: команда не прошла, пробую официальный Yandex API: \(quasarError.localizedDescription)")
+                    YandexAPI.shared.setPower(device: device, on: on) { fallback in
+                        switch fallback {
+                        case .success:
+                            DiagnosticsLogger.shared.write("YANDEX API: резервная команда выполнена")
+                            completion(.success(()))
+                        case .failure(let yandexError):
+                            let combined = NSError(domain: "MYHOME.Power", code: 1,
+                                userInfo: [NSLocalizedDescriptionKey:
+                                    "Quasar: \(quasarError.localizedDescription)\nYandex: \(yandexError.localizedDescription)"])
+                            completion(.failure(combined))
+                        }
+                    }
+                }
+            }
         } else {
             YandexAPI.shared.setPower(device: device, on: on, completion: completion)
         }
