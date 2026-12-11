@@ -85,7 +85,7 @@ final class IvideonTestViewController: UIViewController {
         statusLabel.text = "Запущен тест: \(sender.title(for: .normal) ?? "") · наблюдай 1–2 минуты"
         let player = IvideonFullscreenViewController(
             videoCodec: "h264",
-            playbackMode: .pace090,
+            playbackMode: .pace100,
             playerEngine: .sampleBufferPaced,
             queueLimit: nil,
             audioEnabled: audioEnabled
