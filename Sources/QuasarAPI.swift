@@ -192,15 +192,19 @@ final class QuasarAPI {
                                       completion: @escaping (Result<[YandexDevice], Error>) -> Void) {
         var enriched = devices
         let candidates = devices.indices.filter { index in
-            let metrics = devices[index].metrics.map { $0.lowercased() }
+            let device = devices[index]
+            let identity = (device.name + " " + device.type).lowercased()
+            let isClimateSensor = ["датчик", "sensor", "climate", "термом", "temperature", "humidity", "климат"]
+                .contains(where: { identity.contains($0) })
+            guard isClimateSensor else { return false }
+            let metrics = device.metrics.map { $0.lowercased() }
             let hasTemperature = metrics.contains {
                 $0.contains("температура:") || $0.contains("temperature:")
             }
             let hasHumidity = metrics.contains {
                 $0.contains("влажность:") || $0.contains("humidity:")
             }
-            // Запрашиваем подробности, если отсутствует хотя бы одно из двух
-            // климатических показаний: краткий ответ нередко содержит только температуру.
+            // Подробные карточки загружаем только для климатических датчиков.
             return !(hasTemperature && hasHumidity)
         }
         guard !candidates.isEmpty else {
