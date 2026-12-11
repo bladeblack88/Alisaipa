@@ -97,7 +97,7 @@ final class IvideonHLSPlayerViewController: UIViewController {
                 let prefix = String(data: data.prefix(512), encoding: .utf8) ?? ""
                 guard (200..<300).contains(http.statusCode),
                       prefix.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("#EXTM3U") else {
-                    let mime = http.value(forHTTPHeaderField: "Content-Type") ?? "не указан"
+                    let mime = (http.allHeaderFields["Content-Type"] as? String) ?? "не указан"
                     let sample = prefix.replacingOccurrences(of: "\\n", with: " ").replacingOccurrences(of: "\\r", with: " ")
                     self.showPlaybackError("HLS: плейлист не распознан · HTTP \(http.statusCode) · \(mime) · \(String(sample.prefix(140)))")
                     return
