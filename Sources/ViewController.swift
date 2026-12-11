@@ -34,7 +34,6 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
     private var qrButton: UIButton!
     private var editButton: UIButton!
     private var cameraButton: UIButton!
-    private var cameraHeightConstraint: NSLayoutConstraint?
     private var securityButton: UIButton!
     private var isArmingSecurity = false
     private var embeddedCameraController: IvideonHLSPlayerViewController?
@@ -233,9 +232,11 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         climateControlRow.axis = .horizontal
         climateControlRow.alignment = .center
         climateControlRow.distribution = .fill
-        climateControlRow.spacing = 10
-        cameraAudioButton.widthAnchor.constraint(equalToConstant: 46).isActive = true
-        cameraAudioButton.heightAnchor.constraint(equalToConstant: 44).isActive = true
+        climateControlRow.spacing = 6
+        // Кнопка — отдельный квадрат, точно по высоте климатической карточки.
+        cameraAudioButton.widthAnchor.constraint(equalToConstant: 66).isActive = true
+        cameraAudioButton.heightAnchor.constraint(equalToConstant: 66).isActive = true
+        cameraAudioButton.layer.cornerRadius = 14
         climateControlRow.heightAnchor.constraint(equalToConstant: 66).isActive = true
         startupCheckpoint("buildInterface: карточка климата создана")
         startupCheckpoint("buildInterface: начало карточки погоды")
@@ -323,7 +324,7 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         climateWeatherStack.axis = .vertical
         climateWeatherStack.alignment = .fill
         climateWeatherStack.distribution = .fill
-        climateWeatherStack.spacing = 4
+        climateWeatherStack.spacing = 3
         NSLayoutConstraint.activate([
             weatherCard.widthAnchor.constraint(equalTo: climateWeatherStack.widthAnchor),
             climateControlRow.widthAnchor.constraint(equalTo: climateWeatherStack.widthAnchor)
@@ -340,23 +341,10 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         cameraButton.layer.shadowRadius = 10
         cameraButton.layer.shadowOffset = .zero
         cameraButton.clipsToBounds = false
-        let initialCameraHeight = cameraButton.heightAnchor.constraint(equalToConstant: 340)
-        initialCameraHeight.isActive = true
-        cameraHeightConstraint = initialCameraHeight
+        cameraButton.heightAnchor.constraint(equalToConstant: 350).isActive = true
         cameraButton.addTarget(self, action: #selector(openIvideonCamera), for: .touchUpInside)
 
         let cameraController = IvideonHLSPlayerViewController(compactMode: true, audioEnabled: cameraAudioEnabled)
-        cameraController.onVideoSize = { [weak self] size in
-            guard let self = self, size.width > 0, size.height > 0 else { return }
-            self.cameraHeightConstraint?.isActive = false
-            let aspectHeight = self.cameraButton.heightAnchor.constraint(
-                equalTo: self.cameraButton.widthAnchor,
-                multiplier: size.height / size.width
-            )
-            aspectHeight.isActive = true
-            self.cameraHeightConstraint = aspectHeight
-            self.view.layoutIfNeeded()
-        }
         embeddedCameraController = cameraController
         addChild(cameraController)
         cameraController.view.translatesAutoresizingMaskIntoConstraints = false
@@ -1169,31 +1157,31 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
 
     private func setDevicePower(device: YandexDevice, on: Bool,
                                 completion: @escaping (Result<Void, Error>) -> Void) {
-        if quasarConnected {
-            QuasarAPI.shared.setPower(device: device, on: on) { result in
-                switch result {
-                case .success:
-                    completion(.success(()))
-                case .failure(let quasarError):
-                    // Повторяем ту же целевую команду через официальный API.
-                    // on/off идемпотентен: повторная установка того же состояния безопасна.
-                    DiagnosticsLogger.shared.write("QUASAR: команда не прошла, пробую официальный Yandex API: \(quasarError.localizedDescription)")
-                    YandexAPI.shared.setPower(device: device, on: on) { fallback in
-                        switch fallback {
-                        case .success:
-                            DiagnosticsLogger.shared.write("YANDEX API: резервная команда выполнена")
-                            completion(.success(()))
-                        case .failure(let yandexError):
-                            let combined = NSError(domain: "MYHOME.Power", code: 1,
-                                userInfo: [NSLocalizedDescriptionKey:
-                                    "Quasar: \(quasarError.localizedDescription)\nYandex: \(yandexError.localizedDescription)"])
-                            completion(.failure(combined))
-                        }
+        // Основной путь — официальный Yandex Smart Home API.
+        // Quasar используется только как резерв, если официальный запрос не прошёл.
+        YandexAPI.shared.setPower(device: device, on: on) { result in
+            switch result {
+            case .success:
+                completion(.success(()))
+            case .failure(let yandexError):
+                guard self.quasarConnected else {
+                    completion(.failure(yandexError))
+                    return
+                }
+                DiagnosticsLogger.shared.write("YANDEX API: команда не прошла, пробую Quasar: \(yandexError.localizedDescription)")
+                QuasarAPI.shared.setPower(device: device, on: on) { fallback in
+                    switch fallback {
+                    case .success:
+                        DiagnosticsLogger.shared.write("QUASAR: резервная команда выполнена")
+                        completion(.success(()))
+                    case .failure(let quasarError):
+                        let combined = NSError(domain: "MYHOME.Power", code: 1,
+                            userInfo: [NSLocalizedDescriptionKey:
+                                "Yandex: \(yandexError.localizedDescription)\nQuasar: \(quasarError.localizedDescription)"])
+                        completion(.failure(combined))
                     }
                 }
             }
-        } else {
-            YandexAPI.shared.setPower(device: device, on: on, completion: completion)
         }
     }
 
@@ -1326,7 +1314,7 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         let alert = UIAlertController(title: device.name, message: "Отправить команду «\(title.lowercased())»?", preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: "Отмена", style: .cancel))
         alert.addAction(UIAlertAction(title: title, style: .default) { [weak self] _ in
-            YandexAPI.shared.setPower(device: device, on: target) { result in
+            self?.setDevicePower(device: device, on: target) { result in
                 DispatchQueue.main.async {
                     switch result {
                     case .success:
