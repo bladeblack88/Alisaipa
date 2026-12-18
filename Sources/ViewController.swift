@@ -228,6 +228,7 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         startupCheckpoint("buildInterface: начало карточки климата")
         let climateCard = UIView()
         climateCard.backgroundColor = UIColor(red: 0.012, green: 0.055, blue: 0.13, alpha: 1)
+        climateCard.tag = 772
         let climateBackdrop = CAGradientLayer()
         climateBackdrop.name = "MYHOME.climate.gradient"
         climateBackdrop.colors = [
@@ -701,7 +702,7 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
             gradient.frame = card.bounds
             gradient.cornerRadius = card.layer.cornerRadius
         }
-        if let card = view.subviews.first(where: { $0.layer.sublayers?.contains(where: { $0.name == "MYHOME.climate.gradient" }) == true }),
+        if let card = view.viewWithTag(772),
            let gradient = card.layer.sublayers?.first(where: { $0.name == "MYHOME.climate.gradient" }) {
             gradient.frame = card.bounds
             gradient.cornerRadius = card.layer.cornerRadius
