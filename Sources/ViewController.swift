@@ -115,16 +115,28 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
     private func buildInterface() {
         startupCheckpoint("buildInterface: начало")
         view.backgroundColor = UIColor(red: 0.008, green: 0.018, blue: 0.055, alpha: 1)
+        let backdrop = CAGradientLayer()
+        backdrop.name = "MYHOME.dashboard.background"
+        backdrop.colors = [
+            UIColor(red: 0.012, green: 0.035, blue: 0.105, alpha: 1).cgColor,
+            UIColor(red: 0.018, green: 0.075, blue: 0.17, alpha: 1).cgColor,
+            UIColor(red: 0.004, green: 0.014, blue: 0.050, alpha: 1).cgColor
+        ]
+        backdrop.locations = [0, 0.52, 1]
+        backdrop.startPoint = CGPoint(x: 0.08, y: 0)
+        backdrop.endPoint = CGPoint(x: 0.92, y: 1)
+        backdrop.frame = view.bounds
+        view.layer.insertSublayer(backdrop, at: 0)
         let root = UIStackView()
         root.axis = .vertical
-        root.spacing = 12
+        root.spacing = 10
         root.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(root)
         NSLayoutConstraint.activate([
-            root.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 18),
-            root.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 28),
-            root.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -28),
-            root.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -20)
+            root.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 12),
+            root.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 20),
+            root.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -20),
+            root.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -12)
         ])
         startupCheckpoint("buildInterface: корневой контейнер")
 
@@ -146,7 +158,7 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         editButton.setTitleColor(UIColor(red: 0.25, green: 0.82, blue: 1, alpha: 1), for: .normal)
         editButton.titleLabel?.font = UIFont.systemFont(ofSize: 18, weight: .bold)
         editButton.backgroundColor = UIColor(red: 0.012, green: 0.075, blue: 0.16, alpha: 1)
-        editButton.layer.cornerRadius = 8
+        editButton.layer.cornerRadius = 12
         editButton.layer.borderWidth = 1.2
         editButton.layer.borderColor = UIColor(red: 0.12, green: 0.72, blue: 1, alpha: 0.95).cgColor
         editButton.layer.shadowColor = UIColor(red: 0.08, green: 0.58, blue: 1, alpha: 1).cgColor
@@ -154,8 +166,8 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         editButton.layer.shadowRadius = 9
         editButton.layer.shadowOffset = .zero
         editButton.translatesAutoresizingMaskIntoConstraints = false
-        editButton.widthAnchor.constraint(equalToConstant: 34).isActive = true
-        editButton.heightAnchor.constraint(equalToConstant: 34).isActive = true
+        editButton.widthAnchor.constraint(equalToConstant: 42).isActive = true
+        editButton.heightAnchor.constraint(equalToConstant: 42).isActive = true
         editButton.addTarget(self, action: #selector(editButtonTapped), for: .touchUpInside)
 
         let sectionSpacer = UIView()
@@ -167,17 +179,21 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         startupCheckpoint("buildInterface: верхняя панель")
 
         deviceScrollView.translatesAutoresizingMaskIntoConstraints = false
-        deviceScrollView.backgroundColor = UIColor(red: 0.012, green: 0.035, blue: 0.085, alpha: 1)
-        deviceScrollView.layer.borderWidth = 1
-        deviceScrollView.layer.borderColor = UIColor(red: 0.08, green: 0.55, blue: 1, alpha: 0.32).cgColor
-        deviceScrollView.layer.cornerRadius = 14
+        deviceScrollView.backgroundColor = UIColor(red: 0.018, green: 0.055, blue: 0.12, alpha: 0.72)
+        deviceScrollView.layer.borderWidth = 1.2
+        deviceScrollView.layer.borderColor = UIColor(red: 0.12, green: 0.62, blue: 1, alpha: 0.42).cgColor
+        deviceScrollView.layer.cornerRadius = 22
+        deviceScrollView.layer.shadowColor = UIColor(red: 0.05, green: 0.48, blue: 1, alpha: 1).cgColor
+        deviceScrollView.layer.shadowOpacity = 0.18
+        deviceScrollView.layer.shadowRadius = 18
+        deviceScrollView.layer.shadowOffset = .zero
         deviceScrollView.alwaysBounceHorizontal = false
         deviceScrollView.alwaysBounceVertical = true
         deviceScrollView.isScrollEnabled = true
         deviceListStack.axis = .vertical
         deviceListStack.alignment = .fill
         deviceListStack.distribution = .fill
-        deviceListStack.spacing = 12
+        deviceListStack.spacing = 14
         deviceListStack.translatesAutoresizingMaskIntoConstraints = false
         deviceScrollView.addSubview(deviceListStack)
         NSLayoutConstraint.activate([
@@ -428,7 +444,7 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         securityButton.titleLabel?.adjustsFontSizeToFitWidth = true
         securityButton.titleLabel?.minimumScaleFactor = 0.75
         securityButton.backgroundColor = UIColor(red: 0.58, green: 0.035, blue: 0.10, alpha: 1)
-        securityButton.layer.cornerRadius = 16
+        securityButton.layer.cornerRadius = 22
         securityButton.layer.borderWidth = 1.5
         securityButton.layer.borderColor = UIColor(red: 1, green: 0.22, blue: 0.30, alpha: 0.95).cgColor
         securityButton.layer.shadowColor = UIColor(red: 1, green: 0.10, blue: 0.22, alpha: 1).cgColor
@@ -860,10 +876,12 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         }
 
         // Две горизонтальные ленты: прокрутка идёт влево/вправо, плитки квадратные.
-        let availableWidth = max(320, view.bounds.width - 56 - 24 - 24)
-        let spacing: CGFloat = 8
-        let tileSize = floor(min(180, (availableWidth - spacing * 4) / 5))
-        let rowCount = Int(ceil(Double(visible.count) / 5.0))
+        let availableWidth = max(320, view.bounds.width - 40 - 24)
+        let spacing: CGFloat = 14
+        let columns = 3
+        let tileWidth = floor((availableWidth - spacing * CGFloat(columns - 1)) / CGFloat(columns))
+        let tileHeight: CGFloat = 116
+        let rowCount = Int(ceil(Double(visible.count) / Double(columns)))
         for rowIndex in 0..<rowCount {
             let row = UIStackView()
             row.axis = .horizontal
@@ -871,22 +889,22 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
             row.alignment = .center
             row.distribution = .equalSpacing
             row.translatesAutoresizingMaskIntoConstraints = false
-            for column in 0..<5 {
-                let itemPosition = rowIndex * 5 + column
+            for column in 0..<columns {
+                let itemPosition = rowIndex * columns + column
                 if itemPosition < visible.count {
                     let deviceIndex = visible[itemPosition]
                     let tile = makeDeviceButton(devices[deviceIndex], index: deviceIndex)
-                    tile.widthAnchor.constraint(equalToConstant: tileSize).isActive = true
-                    tile.heightAnchor.constraint(equalTo: tile.widthAnchor).isActive = true
+                    tile.widthAnchor.constraint(equalToConstant: tileWidth).isActive = true
+                    tile.heightAnchor.constraint(equalToConstant: tileHeight).isActive = true
                     row.addArrangedSubview(tile)
                 } else {
                     let spacer = UIView()
-                    spacer.widthAnchor.constraint(equalToConstant: tileSize).isActive = true
-                    spacer.heightAnchor.constraint(equalToConstant: tileSize).isActive = true
+                    spacer.widthAnchor.constraint(equalToConstant: tileWidth).isActive = true
+                    spacer.heightAnchor.constraint(equalToConstant: tileHeight).isActive = true
                     row.addArrangedSubview(spacer)
                 }
             }
-            row.heightAnchor.constraint(equalToConstant: tileSize).isActive = true
+            row.heightAnchor.constraint(equalToConstant: tileHeight).isActive = true
             deviceListStack.addArrangedSubview(row)
         }
     }
@@ -949,20 +967,20 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
     private func makeDeviceButton(_ device: YandexDevice, index: Int) -> UIButton {
         let button = UIButton(type: .custom)
         button.tag = index
-        button.layer.cornerRadius = 18
-        button.layer.borderWidth = 1.4
+        button.layer.cornerRadius = 22
+        button.layer.borderWidth = 1.5
         button.clipsToBounds = false
 
         let isOn = displayedPowerState(for: device)
         let accent = UIColor(red: 0.16, green: 0.72, blue: 1.0, alpha: 1)
         button.backgroundColor = isOn
-            ? UIColor(red: 0.012, green: 0.105, blue: 0.22, alpha: 1)
-            : UIColor(red: 0.008, green: 0.035, blue: 0.085, alpha: 1)
+            ? UIColor(red: 0.025, green: 0.17, blue: 0.30, alpha: 1)
+            : UIColor(red: 0.018, green: 0.065, blue: 0.14, alpha: 1)
         button.layer.borderColor = accent.withAlphaComponent(isOn ? 1.0 : 0.52).cgColor
-        button.layer.borderWidth = isOn ? 1.8 : 1.3
+        button.layer.borderWidth = isOn ? 2.0 : 1.1
         button.layer.shadowColor = accent.cgColor
-        button.layer.shadowOpacity = isOn ? 0.62 : 0.16
-        button.layer.shadowRadius = isOn ? 15 : 5
+        button.layer.shadowOpacity = isOn ? 0.52 : 0.12
+        button.layer.shadowRadius = isOn ? 17 : 7
         button.layer.shadowOffset = .zero
 
         // Электрически-голубое неоновое свечение по внутреннему краю плитки.
@@ -980,13 +998,14 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
 
         let icon = UILabel()
         icon.text = deviceIcon(for: device)
-        icon.font = UIFont.systemFont(ofSize: 38, weight: .medium)
+        icon.font = UIFont.systemFont(ofSize: 36, weight: .medium)
         icon.textColor = accent
         icon.adjustsFontSizeToFitWidth = true
         icon.minimumScaleFactor = 0.9
         icon.textAlignment = .center
         icon.backgroundColor = accent.withAlphaComponent(isOn ? 0.22 : 0.09)
-        icon.layer.cornerRadius = 26
+        icon.layer.cornerRadius = 25
+        icon.clipsToBounds = true
         icon.layer.borderWidth = 1.2
         icon.layer.borderColor = accent.withAlphaComponent(isOn ? 0.9 : 0.38).cgColor
         icon.layer.shadowColor = accent.cgColor
@@ -998,7 +1017,7 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         let name = UILabel()
         name.text = displayName(for: device)
         name.textColor = isOn ? UIColor.white : UIColor(red: 0.66, green: 0.79, blue: 0.91, alpha: 1)
-        name.font = UIFont.systemFont(ofSize: 10, weight: .semibold)
+        name.font = UIFont.systemFont(ofSize: 13, weight: .bold)
         name.textAlignment = .center
         name.numberOfLines = 1
         name.lineBreakMode = .byTruncatingTail
@@ -1007,7 +1026,7 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         let state = UILabel()
         state.text = device.supportsOnOff ? (isOn ? "●  ВКЛЮЧЕНО" : "○  ВЫКЛЮЧЕНО") : device.metrics.joined(separator: "  ·  ")
         state.textColor = device.supportsOnOff ? (isOn ? accent : UIColor(red: 0.48, green: 0.65, blue: 0.79, alpha: 1)) : UIColor(white: 0.62, alpha: 1)
-        state.font = UIFont.systemFont(ofSize: 7.5, weight: .heavy)
+        state.font = UIFont.systemFont(ofSize: 9, weight: .bold)
         state.textAlignment = .center
         state.numberOfLines = 1
         state.tag = 202
@@ -1027,13 +1046,12 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         stack.translatesAutoresizingMaskIntoConstraints = false
         button.addSubview(stack)
         NSLayoutConstraint.activate([
-            stack.leadingAnchor.constraint(equalTo: button.leadingAnchor, constant: 7),
-            stack.trailingAnchor.constraint(equalTo: button.trailingAnchor, constant: -7),
-            stack.topAnchor.constraint(equalTo: button.topAnchor, constant: 30),
-            stack.bottomAnchor.constraint(lessThanOrEqualTo: button.bottomAnchor, constant: -8),
-            icon.heightAnchor.constraint(equalToConstant: 52),
-            name.heightAnchor.constraint(equalToConstant: 12),
-            state.heightAnchor.constraint(equalToConstant: 10)
+            stack.leadingAnchor.constraint(equalTo: button.leadingAnchor, constant: 10),
+            stack.trailingAnchor.constraint(equalTo: button.trailingAnchor, constant: -10),
+            stack.centerYAnchor.constraint(equalTo: button.centerYAnchor),
+            icon.heightAnchor.constraint(equalToConstant: 54),
+            name.heightAnchor.constraint(equalToConstant: 17),
+            state.heightAnchor.constraint(equalToConstant: 13)
         ])
         button.accessibilityIdentifier = device.id
         button.addTarget(self, action: #selector(deviceButtonTapped(_:)), for: .touchUpInside)
