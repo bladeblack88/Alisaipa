@@ -81,7 +81,7 @@ final class QuasarQRViewController: UIViewController {
         activity.color = UIColor(red: 0.30, green: 0.82, blue: 1, alpha: 1)
         activity.startAnimating()
 
-        retryButton.setTitle("↻  ПОЛУЧИТЬ QR-КОД ЕЩЁ РАЗ", for: .normal)
+        retryButton.setTitle("↻  ОБНОВИТЬ QR-КОД", for: .normal)
         retryButton.setTitleColor(UIColor(red: 0.72, green: 0.94, blue: 1, alpha: 1), for: .normal)
         retryButton.titleLabel?.font = UIFont.systemFont(ofSize: 13, weight: .heavy)
         retryButton.backgroundColor = UIColor(red: 0.025, green: 0.20, blue: 0.34, alpha: 1)
@@ -90,7 +90,7 @@ final class QuasarQRViewController: UIViewController {
         retryButton.layer.borderColor = UIColor(red: 0.22, green: 0.72, blue: 1, alpha: 0.85).cgColor
         retryButton.contentEdgeInsets = UIEdgeInsets(top: 13, left: 18, bottom: 13, right: 18)
         retryButton.addTarget(self, action: #selector(retryTapped), for: .touchUpInside)
-        retryButton.isHidden = true
+        retryButton.isHidden = false
 
         closeButton.setTitle("ЗАКРЫТЬ", for: .normal)
         closeButton.setTitleColor(UIColor(red: 0.48, green: 0.70, blue: 0.83, alpha: 1), for: .normal)
@@ -127,7 +127,8 @@ final class QuasarQRViewController: UIViewController {
         isStarting = true
         timer?.invalidate()
         imageView.image = nil
-        retryButton.isHidden = true
+        retryButton.isHidden = false
+        retryButton.setTitle("↻  ОБНОВИТЬ QR-КОД", for: .normal)
         activity.startAnimating()
         statusLabel.textColor = UIColor(red: 0.45, green: 0.82, blue: 1, alpha: 1)
         statusLabel.text = "СОЗДАЁМ ЗАЩИЩЁННЫЙ QR-КОД…"
@@ -141,11 +142,13 @@ final class QuasarQRViewController: UIViewController {
                     self.statusLabel.text = "НЕ УДАЛОСЬ ПОЛУЧИТЬ QR-КОД\n\(error.localizedDescription)"
                     self.statusLabel.textColor = UIColor(red: 1, green: 0.48, blue: 0.48, alpha: 1)
                     self.retryButton.isHidden = false
+                    self.retryButton.setTitle("↻  ПОВТОРИТЬ ПОДКЛЮЧЕНИЕ", for: .normal)
                 case .success(let link):
                     guard let qr = self.makeQR(link) else {
                         self.statusLabel.text = "НЕ УДАЛОСЬ СОЗДАТЬ ИЗОБРАЖЕНИЕ QR-КОДА."
                         self.statusLabel.textColor = UIColor(red: 1, green: 0.48, blue: 0.48, alpha: 1)
                         self.retryButton.isHidden = false
+                        self.retryButton.setTitle("↻  ПОВТОРИТЬ ПОДКЛЮЧЕНИЕ", for: .normal)
                         return
                     }
                     self.imageView.image = qr
@@ -194,6 +197,7 @@ final class QuasarQRViewController: UIViewController {
                         self.statusLabel.text = "ОШИБКА АВТОРИЗАЦИИ\n\(error.localizedDescription)"
                         self.statusLabel.textColor = UIColor(red: 1, green: 0.48, blue: 0.48, alpha: 1)
                         self.retryButton.isHidden = false
+                        self.retryButton.setTitle("↻  ПОВТОРИТЬ ПОДКЛЮЧЕНИЕ", for: .normal)
                     }
                 }
             }
