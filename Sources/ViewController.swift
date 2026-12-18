@@ -916,7 +916,7 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
                     row.addArrangedSubview(tile)
                 } else {
                     let spacer = UIView()
-                    spacer.widthAnchor.constraint(equalToConstant: tileWidth).isActive = true
+                    spacer.widthAnchor.constraint(equalToConstant: tileSize).isActive = true
                     spacer.heightAnchor.constraint(equalToConstant: tileSize).isActive = true
                     row.addArrangedSubview(spacer)
                 }
