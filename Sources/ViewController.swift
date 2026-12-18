@@ -1091,7 +1091,7 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
     }
 
     private func updateDeviceButton(_ button: UIButton, device: YandexDevice) {
-        let isOn = device.isOn == true
+        let isOn = displayedPowerState(for: device)
         let accent = isOn ? UIColor(red: 0.12, green: 0.98, blue: 0.84, alpha: 1) : UIColor(white: 0.62, alpha: 1)
         button.backgroundColor = isOn ? UIColor(red: 0.025, green: 0.22, blue: 0.21, alpha: 1) : UIColor(white: 0.13, alpha: 1)
         button.layer.borderColor = accent.withAlphaComponent(isOn ? 0.95 : 0.38).cgColor
