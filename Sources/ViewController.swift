@@ -1146,7 +1146,6 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
             self.isArmingSecurity = false
             self.securityButton.isEnabled = true
             self.securityButton.alpha = 1
-             self.refreshDevices()
         }
     }
 
@@ -1228,8 +1227,7 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         }
         guard device.supportsOnOff else { return }
 
-        // Переключаем локальную индикацию мгновенно. Состояние с сервера не читаем
-        // и после команды не запускаем дополнительное обновление списка устройств.
+        // Сразу отправляем противоположную команду; состояние плитки нигде не отображается.
         let target = !(localDevicePowerStates[device.id] ?? device.isOn ?? false)
         localDevicePowerStates[device.id] = target
         devices[sender.tag] = YandexDevice(id: device.id, name: device.name, type: device.type,
