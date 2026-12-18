@@ -1257,14 +1257,6 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
     @objc private func deviceButtonTapped(_ sender: UIButton) {
         guard devices.indices.contains(sender.tag) else { return }
         let device = devices[sender.tag]
-        UIView.animate(withDuration: 0.12, animations: {
-            sender.transform = CGAffineTransform(scaleX: 0.94, y: 0.94)
-        }) { _ in
-            UIView.animate(withDuration: 0.28, delay: 0, usingSpringWithDamping: 0.48,
-                           initialSpringVelocity: 0.7, options: [.beginFromCurrentState], animations: {
-                sender.transform = .identity
-            }, completion: nil)
-        }
         if isEditingDevices {
             renameDevice(device)
             return
@@ -1400,17 +1392,17 @@ private final class NeonDeviceButton: UIButton {
         super.init(frame: frame)
         isOpaque = false
         surface.colors = [
-            UIColor(red: 0.035, green: 0.22, blue: 0.39, alpha: 1).cgColor,
-            UIColor(red: 0.012, green: 0.075, blue: 0.17, alpha: 1).cgColor,
-            UIColor(red: 0.004, green: 0.025, blue: 0.085, alpha: 1).cgColor
+            UIColor(red: 0.055, green: 0.31, blue: 0.53, alpha: 1).cgColor,
+            UIColor(red: 0.018, green: 0.105, blue: 0.24, alpha: 1).cgColor,
+            UIColor(red: 0.004, green: 0.028, blue: 0.095, alpha: 1).cgColor
         ]
         surface.locations = [0, 0.42, 1]
         surface.startPoint = CGPoint(x: 0.12, y: 0)
         surface.endPoint = CGPoint(x: 0.88, y: 1)
         layer.insertSublayer(surface, at: 0)
         reflection.colors = [
-            UIColor(white: 1, alpha: 0.24).cgColor,
-            UIColor(red: 0.38, green: 0.82, blue: 1, alpha: 0.10).cgColor,
+            UIColor(white: 1, alpha: 0.32).cgColor,
+            UIColor(red: 0.42, green: 0.86, blue: 1, alpha: 0.16).cgColor,
             UIColor(white: 1, alpha: 0).cgColor
         ]
         reflection.locations = [0, 0.34, 1]
