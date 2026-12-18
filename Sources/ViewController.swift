@@ -21,7 +21,6 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
     private var connectionOK = false
     private var quasarConnected = false
     private var didStartStartupTasks = false
-    private var isRefreshingDevices = false
     private let statusLabel = UILabel()
     private let diagnosticsView = UITextView()
     private let hiddenDevicesKey = "MYHOME.HiddenDeviceIDs"
@@ -585,75 +584,6 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         present(controller, animated: true)
     }
 
-    private func refreshDevices() {
-        guard !isRefreshingDevices else { return }
-        isRefreshingDevices = true
-        if quasarConnected {
-            QuasarAPI.shared.fetchDevices { [weak self] result in
-                DispatchQueue.main.async {
-                    guard let self = self else { return }
-                    self.isRefreshingDevices = false
-                    switch result {
-                    case .success(let devices):
-                        QuasarAPI.shared.prepareForActions()
-                        self.devices = devices
-                        self.synchronizeLocalPowerStates(with: devices)
-                        self.synchronizeDeviceOrder()
-                        self.connectionOK = true
-                        self.statusLabel.text = "QUASAR: OK · УСТР. \(devices.count)"
-                        self.statusLabel.textColor = UIColor(red: 0.35, green: 0.92, blue: 0.68, alpha: 1)
-                        self.qrButton.isHidden = true
-                        if !self.isEditingDevices { self.renderDeviceButtons() }
-                        self.updateTiles()
-                        self.updateClimateTemperature()
-                        DiagnosticsLogger.shared.write("ЭКРАН QUASAR: устройств=\(devices.count)")
-                        self.updateDiagnosticsOnScreen()
-                    case .failure(let error):
-                        self.qrButton.isHidden = false
-                        self.statusLabel.text = "НЕТ СВЯЗИ"
-                        self.statusLabel.textColor = UIColor(red: 1, green: 0.30, blue: 0.30, alpha: 1)
-                        DiagnosticsLogger.shared.write("ОШИБКА QUASAR: \(error.localizedDescription)")
-                        self.updateDiagnosticsOnScreen()
-                    }
-                }
-            }
-            return
-        }
-        YandexAPI.shared.fetchDevices { [weak self] result in
-            DispatchQueue.main.async {
-                guard let self = self else { return }
-                self.isRefreshingDevices = false
-                switch result {
-                case .success(let home):
-                    DiagnosticsLogger.shared.write("ЭКРАН: подключение успешно, устройств=\(home.devices.count), домов=\(home.households.count)")
-                    self.devices = home.devices
-                    self.synchronizeLocalPowerStates(with: home.devices)
-                    self.synchronizeDeviceOrder()
-                    self.householdNames = home.households
-                    self.scenarios = home.scenarios
-                    DiagnosticsLogger.shared.write("СЦЕНАРИИ: получено \(home.scenarios.count), активных \(home.scenarios.filter { $0.isActive }.count)")
-                    self.connectionOK = true
-                    self.statusLabel.text = "ЯНДЕКС: OK · ДОМОВ \(home.households.count) · УСТР. \(home.devices.count)"
-                    self.statusLabel.textColor = UIColor(red: 0.35, green: 0.92, blue: 0.68, alpha: 1)
-                    self.qrButton.isHidden = false // QR-вход Quasar нужен даже при успешном ответе официального API
-                    if !self.isEditingDevices { self.renderDeviceButtons() }
-                    self.updateTiles()
-                    self.updateClimateTemperature()
-                    self.updateDiagnosticsOnScreen()
-                case .failure(let error):
-                    DiagnosticsLogger.shared.write("ЭКРАН: ошибка подключения: \(error.localizedDescription)")
-                    self.connectionOK = false
-                    self.qrButton.isHidden = false
-                    self.statusLabel.text = "НЕТ СВЯЗИ"
-                    self.statusLabel.textColor = UIColor(red: 1, green: 0.30, blue: 0.30, alpha: 1)
-                    self.updateTiles()
-                    self.updateDiagnosticsOnScreen()
-                    print("Yandex API: \(error.localizedDescription)")
-                }
-            }
-        }
-    }
-
     private func category(for device: YandexDevice) -> Int? {
         let text = (device.name + " " + device.type).lowercased()
         let rules: [[String]] = [
@@ -1197,10 +1127,6 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         for device in incoming where localDevicePowerStates[device.id] == nil {
             localDevicePowerStates[device.id] = device.isOn ?? false
         }
-    }
-
-    private func displayedPowerState(for device: YandexDevice) -> Bool {
-        return localDevicePowerStates[device.id] ?? device.isOn ?? false
     }
 
     private func sendQueuedDeviceCommand(_ device: YandexDevice, target: Bool) {
