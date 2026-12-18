@@ -129,14 +129,14 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         view.layer.insertSublayer(backdrop, at: 0)
         let root = UIStackView()
         root.axis = .vertical
-        root.spacing = 10
+        root.spacing = 12
         root.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(root)
         NSLayoutConstraint.activate([
-            root.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 12),
-            root.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 20),
-            root.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -20),
-            root.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -12)
+            root.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 18),
+            root.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 28),
+            root.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -28),
+            root.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -20)
         ])
         startupCheckpoint("buildInterface: корневой контейнер")
 
@@ -193,7 +193,7 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         deviceListStack.axis = .vertical
         deviceListStack.alignment = .fill
         deviceListStack.distribution = .fill
-        deviceListStack.spacing = 14
+        deviceListStack.spacing = 12
         deviceListStack.translatesAutoresizingMaskIntoConstraints = false
         deviceScrollView.addSubview(deviceListStack)
         NSLayoutConstraint.activate([
@@ -236,16 +236,16 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         }
         startupCheckpoint("buildInterface: стиль климата настроен")
         startupCheckpoint("buildInterface: перед созданием climateValues")
-        cameraAudioButton.setTitle(cameraAudioEnabled ? "◖))" : "◖×", for: .normal)
-        cameraAudioButton.setTitleColor(UIColor(red: 0.30, green: 0.82, blue: 1, alpha: 1), for: .normal)
-        cameraAudioButton.titleLabel?.font = UIFont.systemFont(ofSize: 17, weight: .heavy)
-        cameraAudioButton.backgroundColor = UIColor(red: 0.012, green: 0.055, blue: 0.13, alpha: 1)
-        cameraAudioButton.layer.cornerRadius = 11
-        cameraAudioButton.layer.borderWidth = 1.3
-        cameraAudioButton.layer.borderColor = UIColor(red: 0.10, green: 0.68, blue: 1, alpha: 0.9).cgColor
+        cameraAudioButton.setTitle(cameraAudioEnabled ? "🔊" : "🔇", for: .normal)
+        cameraAudioButton.setTitleColor(.white, for: .normal)
+        cameraAudioButton.titleLabel?.font = UIFont.systemFont(ofSize: 29, weight: .medium)
+        cameraAudioButton.backgroundColor = UIColor(red: 0.025, green: 0.13, blue: 0.25, alpha: 1)
+        cameraAudioButton.layer.cornerRadius = 20
+        cameraAudioButton.layer.borderWidth = 1.5
+        cameraAudioButton.layer.borderColor = UIColor(red: 0.22, green: 0.76, blue: 1, alpha: 0.95).cgColor
         cameraAudioButton.layer.shadowColor = UIColor(red: 0.08, green: 0.55, blue: 1, alpha: 1).cgColor
-        cameraAudioButton.layer.shadowOpacity = 0.34
-        cameraAudioButton.layer.shadowRadius = 8
+        cameraAudioButton.layer.shadowOpacity = 0.52
+        cameraAudioButton.layer.shadowRadius = 13
         cameraAudioButton.layer.shadowOffset = .zero
         cameraAudioButton.accessibilityLabel = cameraAudioEnabled ? "Выключить звук камеры" : "Включить звук камеры"
         cameraAudioButton.translatesAutoresizingMaskIntoConstraints = false
@@ -283,6 +283,13 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         let weatherCard = UIView()
         startupCheckpoint("buildInterface: weatherCard создана")
         weatherCard.backgroundColor = UIColor(red: 0.012, green: 0.045, blue: 0.11, alpha: 1)
+        weatherCard.tag = 771
+        let weatherBackdrop = CAGradientLayer()
+        weatherBackdrop.name = "MYHOME.weather.gradient"
+        weatherBackdrop.colors = [UIColor(red: 0.035, green: 0.18, blue: 0.34, alpha: 1).cgColor, UIColor(red: 0.018, green: 0.075, blue: 0.18, alpha: 1).cgColor, UIColor(red: 0.008, green: 0.025, blue: 0.085, alpha: 1).cgColor]
+        weatherBackdrop.startPoint = CGPoint(x: 0, y: 0)
+        weatherBackdrop.endPoint = CGPoint(x: 1, y: 1)
+        weatherCard.layer.insertSublayer(weatherBackdrop, at: 0)
         weatherCard.layer.cornerRadius = 16
         weatherCard.layer.borderWidth = 1.2
         weatherCard.layer.borderColor = UIColor(red: 0.12, green: 0.65, blue: 1, alpha: 0.88).cgColor
@@ -304,7 +311,11 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         weatherLabel.minimumScaleFactor = 0.8
 
         weatherIconLabel.text = "☁️"
-        weatherIconLabel.font = UIFont.systemFont(ofSize: 84)
+        weatherIconLabel.font = UIFont.systemFont(ofSize: 92, weight: .regular)
+        weatherIconLabel.layer.shadowColor = UIColor(red: 0.42, green: 0.78, blue: 1, alpha: 1).cgColor
+        weatherIconLabel.layer.shadowOpacity = 0.75
+        weatherIconLabel.layer.shadowRadius = 16
+        weatherIconLabel.layer.shadowOffset = CGSize(width: 0, height: 5)
         weatherIconLabel.textAlignment = .center
         weatherIconLabel.contentMode = .center
         weatherIconLabel.translatesAutoresizingMaskIntoConstraints = false
@@ -666,6 +677,14 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
 
 
 
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        if let card = view.viewWithTag(771), let gradient = card.layer.sublayers?.first(where: { $0.name == "MYHOME.weather.gradient" }) {
+            gradient.frame = card.bounds
+            gradient.cornerRadius = card.layer.cornerRadius
+        }
+    }
+
     private func refreshWeather() {
         YandexWeatherAPI.shared.fetchCurrent { [weak self] result in
             DispatchQueue.main.async {
@@ -876,12 +895,10 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         }
 
         // Две горизонтальные ленты: прокрутка идёт влево/вправо, плитки квадратные.
-        let availableWidth = max(320, view.bounds.width - 40 - 24)
-        let spacing: CGFloat = 14
-        let columns = 3
-        let tileWidth = floor((availableWidth - spacing * CGFloat(columns - 1)) / CGFloat(columns))
-        let tileHeight: CGFloat = 116
-        let rowCount = Int(ceil(Double(visible.count) / Double(columns)))
+        let availableWidth = max(320, view.bounds.width - 56 - 24 - 24)
+        let spacing: CGFloat = 8
+        let tileSize = floor(min(180, (availableWidth - spacing * 4) / 5))
+        let rowCount = Int(ceil(Double(visible.count) / 5.0))
         for rowIndex in 0..<rowCount {
             let row = UIStackView()
             row.axis = .horizontal
@@ -889,22 +906,22 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
             row.alignment = .center
             row.distribution = .equalSpacing
             row.translatesAutoresizingMaskIntoConstraints = false
-            for column in 0..<columns {
-                let itemPosition = rowIndex * columns + column
+            for column in 0..<5 {
+                let itemPosition = rowIndex * 5 + column
                 if itemPosition < visible.count {
                     let deviceIndex = visible[itemPosition]
                     let tile = makeDeviceButton(devices[deviceIndex], index: deviceIndex)
-                    tile.widthAnchor.constraint(equalToConstant: tileWidth).isActive = true
-                    tile.heightAnchor.constraint(equalToConstant: tileHeight).isActive = true
+                    tile.widthAnchor.constraint(equalToConstant: tileSize).isActive = true
+                    tile.heightAnchor.constraint(equalTo: tile.widthAnchor).isActive = true
                     row.addArrangedSubview(tile)
                 } else {
                     let spacer = UIView()
                     spacer.widthAnchor.constraint(equalToConstant: tileWidth).isActive = true
-                    spacer.heightAnchor.constraint(equalToConstant: tileHeight).isActive = true
+                    spacer.heightAnchor.constraint(equalToConstant: tileSize).isActive = true
                     row.addArrangedSubview(spacer)
                 }
             }
-            row.heightAnchor.constraint(equalToConstant: tileHeight).isActive = true
+            row.heightAnchor.constraint(equalToConstant: tileSize).isActive = true
             deviceListStack.addArrangedSubview(row)
         }
     }
