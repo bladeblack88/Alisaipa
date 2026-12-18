@@ -541,15 +541,20 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         button.tag = index
         button.addTarget(self, action: #selector(sectionTapped(_:)), for: .touchUpInside)
 
-        let icon = UILabel()
-        icon.text = symbol
-        icon.textAlignment = .center
-        icon.font = UIFont.systemFont(ofSize: 34, weight: .light)
+        let iconSymbol: String
+        switch symbol {
+        case "☀": iconSymbol = "💡"
+        case "▣": iconSymbol = "🔌"
+        case "♨": iconSymbol = "❄️"
+        case "▤": iconSymbol = "🪟"
+        case "⌑": iconSymbol = "◈"
+        case "▧": iconSymbol = "📷"
+        case "◉": iconSymbol = "💧"
+        default: iconSymbol = "✦"
+        }
+        let icon = NeonDeviceIconView(symbol: iconSymbol)
         icon.tag = 101
-        icon.textColor = UIColor(red: 0.55, green: 0.91, blue: 1, alpha: 1)
-        icon.layer.shadowColor = UIColor(red: 0.12, green: 0.72, blue: 1, alpha: 1).cgColor
-        icon.layer.shadowOpacity = 0.72
-        icon.layer.shadowRadius = 10
+        icon.translatesAutoresizingMaskIntoConstraints = false
         let name = UILabel()
         name.text = title
         name.textAlignment = .center
@@ -573,6 +578,7 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
             stack.leadingAnchor.constraint(equalTo: button.leadingAnchor, constant: 6),
             stack.trailingAnchor.constraint(equalTo: button.trailingAnchor, constant: -6),
             stack.centerYAnchor.constraint(equalTo: button.centerYAnchor),
+            icon.widthAnchor.constraint(equalToConstant: 42),
             icon.heightAnchor.constraint(equalToConstant: 42)
         ])
         return button
@@ -626,7 +632,7 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         for (index, button) in buttons.enumerated() {
             let items = devices.filter { category(for: $0) == index }
             let caption = button.viewWithTag(102) as? UILabel
-            let icon = button.viewWithTag(101) as? UILabel
+            let icon = button.viewWithTag(101) as? NeonDeviceIconView
             if !connectionOK {
                 caption?.text = "НЕТ СВЯЗИ"
                 caption?.textColor = UIColor(red: 0.62, green: 0.75, blue: 0.88, alpha: 1)
@@ -642,7 +648,7 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
             button.layer.shadowColor = UIColor(red: 0.08, green: 0.46, blue: 1, alpha: 1).cgColor
             button.layer.shadowOpacity = 0.24
             button.layer.shadowRadius = 9
-            icon?.textColor = UIColor(red: 0.38, green: 0.82, blue: 1, alpha: 1)
+            icon?.tintColor = UIColor(red: 0.48, green: 0.88, blue: 1, alpha: 1)
         }
     }
 
@@ -1774,7 +1780,7 @@ private final class NeonDeviceIconView: UIView {
         p.lineJoinStyle = .round
         let cx = rect.midX
         let cy = rect.midY
-        let blue = UIColor(red: 0.66, green: 0.94, blue: 1, alpha: 1)
+        let blue = tintColor
         ctx.saveGState()
         ctx.setShadow(offset: .zero, blur: 7, color: UIColor(red: 0.08, green: 0.72, blue: 1, alpha: 0.95).cgColor)
         blue.setStroke()
@@ -1811,6 +1817,16 @@ private final class NeonDeviceIconView: UIView {
             p.append(UIBezierPath(roundedRect: CGRect(x: cx - 14, y: cy - 9, width: 28, height: 20), cornerRadius: 5))
             p.append(UIBezierPath(ovalIn: CGRect(x: cx - 6, y: cy - 5, width: 12, height: 12)))
             p.move(to: CGPoint(x: cx - 7, y: cy - 9)); p.addLine(to: CGPoint(x: cx - 3, y: cy - 14)); p.addLine(to: CGPoint(x: cx + 5, y: cy - 14)); p.addLine(to: CGPoint(x: cx + 8, y: cy - 9))
+        case "✦":
+            p.move(to: CGPoint(x: cx, y: cy - 16))
+            p.addCurve(to: CGPoint(x: cx + 3, y: cy - 3), controlPoint1: CGPoint(x: cx + 1, y: cy - 7), controlPoint2: CGPoint(x: cx + 1, y: cy - 5))
+            p.addLine(to: CGPoint(x: cx + 16, y: cy))
+            p.addLine(to: CGPoint(x: cx + 3, y: cy + 3))
+            p.addCurve(to: CGPoint(x: cx, y: cy + 16), controlPoint1: CGPoint(x: cx + 1, y: cy + 5), controlPoint2: CGPoint(x: cx + 1, y: cy + 7))
+            p.addLine(to: CGPoint(x: cx - 3, y: cy + 3))
+            p.addLine(to: CGPoint(x: cx - 16, y: cy))
+            p.addLine(to: CGPoint(x: cx - 3, y: cy - 3))
+            p.close()
         case "💧":
             p.move(to: CGPoint(x: cx, y: cy - 16))
             p.addCurve(to: CGPoint(x: cx - 11, y: cy + 3), controlPoint1: CGPoint(x: cx - 8, y: cy - 6), controlPoint2: CGPoint(x: cx - 13, y: cy - 1))
