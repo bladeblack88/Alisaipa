@@ -22,13 +22,16 @@ final class QuasarAPI {
             case .failure(let error): completion(.failure(error))
             case .success(let data):
                 guard let html = String(data: data, encoding: .utf8),
-                      let range = html.range(of: #"__CSRF__ = "([^"]+)"#, options: .regularExpression) else {
-                    completion(.failure(self.error("Не удалось получить CSRF для QR-авторизации.")))
+                      let csrf = self.extractCSRF(from: html) else {
+                    DiagnosticsLogger.shared.write("QR: страница паспорта Яндекса не содержит распознанный CSRF-токен.")
+                    completion(.failure(self.error("Яндекс не вернул токен страницы входа. Нажмите «Обновить QR-код» и попробуйте ещё раз.")))
                     return
                 }
-                let match = String(html[range])
-                let csrf = match.replacingOccurrences(of: #"^__CSRF__ = "|"$"#, with: "", options: .regularExpression)
-                self.authHeaders = ["X-CSRF-Token": csrf]
+                self.authHeaders = [
+                    "X-CSRF-Token": csrf,
+                    "Referer": "https://passport.yandex.ru/pwl-yandex",
+                    "Origin": "https://passport.yandex.ru"
+                ]
                 self.postJSON("https://passport.yandex.ru/pwl-yandex/api/passport/auth/password/submit",
                               json: ["retpath": "https://passport.yandex.ru/"], headers: self.authHeaders) { submit in
                     switch submit {
@@ -59,6 +62,23 @@ final class QuasarAPI {
         }
     }
 
+    private func extractCSRF(from html: String) -> String? {
+        let patterns = [
+            #"__CSRF__\\s*=\\s*["']([^"']+)["']"#,
+            #""csrfToken2"\\s*:\\s*"([^"]+)""#,
+            #"name=["']csrf_token["']\\s+value=["']([^"']+)["']"#
+        ]
+        for pattern in patterns {
+            guard let regex = try? NSRegularExpression(pattern: pattern, options: []),
+                  let match = regex.firstMatch(in: html, range: NSRange(html.startIndex..., in: html)),
+                  match.numberOfRanges > 1,
+                  let range = Range(match.range(at: 1), in: html) else { continue }
+            let value = String(html[range])
+            if !value.isEmpty { return value }
+        }
+        return nil
+    }
+
     // Вызывается повторно таймером, пока пользователь сканирует QR.
     func pollQR(completion: @escaping (Result<[YandexDevice], Error>) -> Void) {
         postJSON("https://passport.yandex.ru/pwl-yandex/api/passport/auth/magic/code/status",
@@ -66,8 +86,10 @@ final class QuasarAPI {
             switch result {
             case .failure(let error): completion(.failure(error))
             case .success(let status):
-                guard status["state"] as? String == "otp_auth_finished",
-                      let trackID = status["trackId"] as? String else {
+                let state = status["state"] as? String ?? status["status"] as? String ?? ""
+                let trackID = status["trackId"] as? String ?? status["track_id"] as? String
+                guard state == "otp_auth_finished", let trackID = trackID, !trackID.isEmpty else {
+                    DiagnosticsLogger.shared.write("QR: ожидание подтверждения, состояние=\(state.isEmpty ? "unknown" : state).")
                     completion(.failure(self.pendingError()))
                     return
                 }
@@ -442,7 +464,10 @@ final class QuasarAPI {
         var req = URLRequest(url: requestURL)
         req.httpMethod = method
         req.httpBody = body
-        req.timeoutInterval = 6
+        req.timeoutInterval = 20
+        req.httpShouldHandleCookies = true
+        req.setValue("Mozilla/5.0 (iPad; CPU OS 12_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/12.0 Mobile/15E148 Safari/604.1", forHTTPHeaderField: "User-Agent")
+        req.setValue("application/json, text/plain, */*", forHTTPHeaderField: "Accept")
         for (key, value) in headers { req.setValue(value, forHTTPHeaderField: key) }
         session.dataTask(with: req) { data, response, networkError in
             if let networkError = networkError {
