@@ -1002,6 +1002,7 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         name.textAlignment = .center
         name.numberOfLines = 1
         name.lineBreakMode = .byTruncatingTail
+        name.tag = 203
 
         let state = UILabel()
         state.text = device.supportsOnOff ? (isOn ? "●  ВКЛЮЧЕНО" : "○  ВЫКЛЮЧЕНО") : device.metrics.joined(separator: "  ·  ")
@@ -1193,7 +1194,7 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         state?.textColor = device.supportsOnOff
             ? (isOn ? accent : UIColor(red: 0.48, green: 0.65, blue: 0.79, alpha: 1))
             : UIColor(white: 0.62, alpha: 1)
-        (button.viewWithTag(0) as? UILabel)?.textColor = isOn ? UIColor.white : UIColor(red: 0.66, green: 0.79, blue: 0.91, alpha: 1)
+        (button.viewWithTag(203) as? UILabel)?.textColor = isOn ? UIColor.white : UIColor(red: 0.66, green: 0.79, blue: 0.91, alpha: 1)
     }
 
     @objc private func armSecurityTapped() {
