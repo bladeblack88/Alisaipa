@@ -1402,16 +1402,15 @@ private final class WeatherSceneView: UIView {
         backgroundColor = .clear
         isOpaque = false
         contentMode = .redraw
-        layer.shadowColor = UIColor(red: 0.20, green: 0.76, blue: 1, alpha: 1).cgColor
-        layer.shadowOpacity = 0.58
-        layer.shadowRadius = 16
+        layer.shadowColor = UIColor(red: 0.28, green: 0.60, blue: 1, alpha: 1).cgColor
+        layer.shadowOpacity = 0.48
+        layer.shadowRadius = 13
         layer.shadowOffset = .zero
     }
 
     required init?(coder: NSCoder) { super.init(coder: coder) }
 
     override func draw(_ rect: CGRect) {
-        guard let context = UIGraphicsGetCurrentContext() else { return }
         let text = condition.lowercased()
         let clear = text.contains("ясно")
         let partly = text.contains("малооблач")
@@ -1419,186 +1418,165 @@ private final class WeatherSceneView: UIView {
         let thunder = text.contains("гроза")
         let snow = text.contains("снег")
         let fog = text.contains("туман")
-        let space = CGColorSpaceCreateDeviceRGB()
+        let sunColor = UIColor(red: 1.0, green: 0.83, blue: 0.43, alpha: 1)
+        let cloudColor = UIColor(red: 0.70, green: 0.62, blue: 1.0, alpha: 1)
+        let rainColor = UIColor(red: 0.35, green: 0.83, blue: 1.0, alpha: 1)
+        let snowColor = UIColor(red: 0.65, green: 0.83, blue: 1.0, alpha: 1)
+        let windColor = UIColor(red: 0.38, green: 0.82, blue: 1.0, alpha: 1)
 
-        func radial(_ center: CGPoint, _ radius: CGFloat, _ inner: UIColor, _ outer: UIColor) {
-            let colors = [inner.cgColor, outer.cgColor] as CFArray
-            if let gradient = CGGradient(colorsSpace: space, colors: colors, locations: [0, 1]) {
-                context.drawRadialGradient(gradient, startCenter: center, startRadius: 0,
-                    endCenter: center, endRadius: radius, options: [.drawsAfterEndLocation])
-            }
+        func neon(_ path: UIBezierPath, color: UIColor, width: CGFloat = 2.5) {
+            guard let context = UIGraphicsGetCurrentContext() else { return }
+            path.lineCapStyle = .round
+            path.lineJoinStyle = .round
+            context.saveGState()
+            context.setLineCap(.round)
+            context.setLineJoin(.round)
+            context.setStrokeColor(color.withAlphaComponent(0.34).cgColor)
+            context.setLineWidth(width * 3.8)
+            context.setShadow(offset: .zero, blur: 11, color: color.withAlphaComponent(0.95).cgColor)
+            context.addPath(path.cgPath)
+            context.strokePath()
+            context.setShadow(offset: .zero, blur: 4, color: color.withAlphaComponent(0.9).cgColor)
+            context.setStrokeColor(color.cgColor)
+            context.setLineWidth(width)
+            context.addPath(path.cgPath)
+            context.strokePath()
+            context.setShadow(offset: .zero, blur: 1.5, color: UIColor.white.withAlphaComponent(0.9).cgColor)
+            context.setStrokeColor(UIColor(white: 1, alpha: 0.78).cgColor)
+            context.setLineWidth(max(0.8, width * 0.34))
+            context.addPath(path.cgPath)
+            context.strokePath()
+            context.restoreGState()
         }
 
-        let sun = CGPoint(x: rect.width * 0.68, y: rect.height * 0.33)
+        let scale = min(rect.width / 120.0, rect.height / 112.0)
+        let cx = rect.midX
+        let top = rect.minY + rect.height * 0.08
+        let sun = CGPoint(x: cx + rect.width * 0.19, y: top + rect.height * 0.23)
         if clear || partly {
-            let radius = rect.width * 0.18
-            radial(sun, radius * 2.4, UIColor(red: 1, green: 0.78, blue: 0.34, alpha: 0.30),
-                   UIColor(red: 1, green: 0.72, blue: 0.25, alpha: 0))
-            context.saveGState()
-            context.setShadow(offset: .zero, blur: 14, color: UIColor(red: 1, green: 0.67, blue: 0.20, alpha: 0.9).cgColor)
-            let circle = UIBezierPath(ovalIn: CGRect(x: sun.x - radius, y: sun.y - radius,
-                                                      width: radius * 2, height: radius * 2))
-            let colors = [UIColor(red: 1, green: 0.98, blue: 0.74, alpha: 1).cgColor,
-                          UIColor(red: 1, green: 0.70, blue: 0.20, alpha: 1).cgColor] as CFArray
-            if let gradient = CGGradient(colorsSpace: space, colors: colors, locations: [0, 1]) {
-                context.addPath(circle.cgPath)
-                context.clip()
-                context.drawLinearGradient(gradient, start: CGPoint(x: sun.x, y: sun.y - radius),
-                    end: CGPoint(x: sun.x, y: sun.y + radius), options: [])
+            let r = 14 * scale
+            let circle = UIBezierPath(ovalIn: CGRect(x: sun.x-r, y: sun.y-r, width: r*2, height: r*2))
+            neon(circle, color: sunColor, width: 2.6 * scale)
+            let rays = UIBezierPath()
+            for i in 0..<12 {
+                let a = CGFloat(i) * .pi / 6
+                let inner = r + 7 * scale
+                let outer = r + (13 + (i % 2 == 0 ? 2 : 0)) * scale
+                rays.move(to: CGPoint(x: sun.x + cos(a)*inner, y: sun.y + sin(a)*inner))
+                rays.addLine(to: CGPoint(x: sun.x + cos(a)*outer, y: sun.y + sin(a)*outer))
             }
-            context.restoreGState()
-            for index in 0..<8 {
-                let angle = CGFloat(index) * .pi / 4
-                let inner = radius * 1.32
-                let outer = radius * 1.68
-                let ray = UIBezierPath()
-                ray.move(to: CGPoint(x: sun.x + cos(angle) * inner, y: sun.y + sin(angle) * inner))
-                ray.addLine(to: CGPoint(x: sun.x + cos(angle) * outer, y: sun.y + sin(angle) * outer))
-                UIColor(red: 1, green: 0.84, blue: 0.48, alpha: 0.72).setStroke()
-                ray.lineWidth = 2
-                ray.lineCapStyle = .round
-                ray.stroke()
-            }
+            neon(rays, color: sunColor, width: 2.2 * scale)
         }
 
         if !clear {
-            let box = CGRect(x: rect.width * 0.04, y: rect.height * 0.40,
-                             width: rect.width * 0.88, height: rect.height * 0.37)
+            let box = CGRect(x: rect.minX + rect.width * (partly ? 0.16 : 0.08),
+                             y: rect.minY + rect.height * (partly ? 0.37 : 0.25),
+                             width: rect.width * (partly ? 0.76 : 0.84),
+                             height: rect.height * 0.43)
             let cloud = UIBezierPath()
-            cloud.move(to: CGPoint(x: box.minX + box.width * 0.12, y: box.minY + box.height * 0.98))
-            cloud.addCurve(to: CGPoint(x: box.minX + box.width * 0.20, y: box.minY + box.height * 0.48),
-                controlPoint1: CGPoint(x: box.minX - 1, y: box.minY + box.height * 0.80),
+            cloud.move(to: CGPoint(x: box.minX + box.width * 0.16, y: box.maxY))
+            cloud.addCurve(to: CGPoint(x: box.minX + box.width * 0.19, y: box.minY + box.height * 0.48),
+                controlPoint1: CGPoint(x: box.minX - box.width * 0.01, y: box.minY + box.height * 0.82),
                 controlPoint2: CGPoint(x: box.minX + box.width * 0.02, y: box.minY + box.height * 0.50))
-            cloud.addCurve(to: CGPoint(x: box.minX + box.width * 0.43, y: box.minY + box.height * 0.28),
-                controlPoint1: CGPoint(x: box.minX + box.width * 0.20, y: box.minY + box.height * 0.02),
-                controlPoint2: CGPoint(x: box.minX + box.width * 0.34, y: box.minY - box.height * 0.05))
-            cloud.addCurve(to: CGPoint(x: box.minX + box.width * 0.68, y: box.minY + box.height * 0.39),
-                controlPoint1: CGPoint(x: box.minX + box.width * 0.53, y: box.minY + box.height * 0.01),
-                controlPoint2: CGPoint(x: box.minX + box.width * 0.66, y: box.minY + box.height * 0.10))
+            cloud.addCurve(to: CGPoint(x: box.minX + box.width * 0.43, y: box.minY + box.height * 0.30),
+                controlPoint1: CGPoint(x: box.minX + box.width * 0.20, y: box.minY + box.height * 0.08),
+                controlPoint2: CGPoint(x: box.minX + box.width * 0.32, y: box.minY - box.height * 0.02))
+            cloud.addCurve(to: CGPoint(x: box.minX + box.width * 0.69, y: box.minY + box.height * 0.40),
+                controlPoint1: CGPoint(x: box.minX + box.width * 0.54, y: box.minY + box.height * 0.02),
+                controlPoint2: CGPoint(x: box.minX + box.width * 0.67, y: box.minY + box.height * 0.11))
             cloud.addCurve(to: CGPoint(x: box.minX + box.width * 0.91, y: box.minY + box.height * 0.66),
-                controlPoint1: CGPoint(x: box.minX + box.width * 0.85, y: box.minY + box.height * 0.39),
-                controlPoint2: CGPoint(x: box.maxX + box.width * 0.04, y: box.minY + box.height * 0.47))
-            cloud.addCurve(to: CGPoint(x: box.minX + box.width * 0.82, y: box.maxY),
-                controlPoint1: CGPoint(x: box.maxX + box.width * 0.02, y: box.maxY - box.height * 0.02),
+                controlPoint1: CGPoint(x: box.minX + box.width * 0.86, y: box.minY + box.height * 0.39),
+                controlPoint2: CGPoint(x: box.maxX + box.width * 0.04, y: box.minY + box.height * 0.48))
+            cloud.addCurve(to: CGPoint(x: box.minX + box.width * 0.83, y: box.maxY),
+                controlPoint1: CGPoint(x: box.maxX + box.width * 0.03, y: box.maxY - box.height * 0.03),
                 controlPoint2: CGPoint(x: box.maxX - box.width * 0.02, y: box.maxY))
             cloud.close()
-
-            context.saveGState()
-            context.addPath(cloud.cgPath)
-            context.setShadow(offset: CGSize(width: 0, height: 7), blur: 16,
-                color: UIColor(red: 0.04, green: 0.46, blue: 0.95, alpha: 0.76).cgColor)
-            context.setFillColor(UIColor(red: 0.12, green: 0.28, blue: 0.48, alpha: 1).cgColor)
-            context.fillPath()
-            context.restoreGState()
-
-            context.saveGState()
-            context.addPath(cloud.cgPath)
-            context.clip()
-            let cloudColors = [
-                UIColor(red: 1, green: 1, blue: 1, alpha: 1).cgColor,
-                UIColor(red: 0.76, green: 0.90, blue: 0.99, alpha: 1).cgColor,
-                UIColor(red: 0.38, green: 0.62, blue: 0.82, alpha: 1).cgColor,
-                UIColor(red: 0.10, green: 0.28, blue: 0.50, alpha: 1).cgColor
-            ] as CFArray
-            if let gradient = CGGradient(colorsSpace: space, colors: cloudColors, locations: [0, 0.28, 0.72, 1]) {
-                context.drawLinearGradient(gradient, start: CGPoint(x: box.midX, y: box.minY),
-                    end: CGPoint(x: box.midX, y: box.maxY), options: [])
-            }
-            radial(CGPoint(x: box.minX + box.width * 0.34, y: box.minY + box.height * 0.30),
-                   box.width * 0.32, UIColor(white: 1, alpha: 0.30), UIColor(white: 1, alpha: 0))
-            context.restoreGState()
-
-            let highlight = UIBezierPath()
-            highlight.move(to: CGPoint(x: box.minX + box.width * 0.18, y: box.minY + box.height * 0.53))
-            highlight.addCurve(to: CGPoint(x: box.minX + box.width * 0.70, y: box.minY + box.height * 0.42),
-                controlPoint1: CGPoint(x: box.minX + box.width * 0.20, y: box.minY + box.height * 0.14),
-                controlPoint2: CGPoint(x: box.minX + box.width * 0.51, y: box.minY + box.height * 0.08))
-            UIColor.white.withAlphaComponent(0.58).setStroke()
-            highlight.lineWidth = 2
-            highlight.lineCapStyle = .round
-            highlight.stroke()
-
-            let puff = UIBezierPath(ovalIn: CGRect(x: box.minX + box.width * 0.08,
-                y: box.minY + box.height * 0.64, width: box.width * 0.40, height: box.height * 0.22))
-            UIColor(red: 0.56, green: 0.77, blue: 0.93, alpha: 0.22).setFill()
-            puff.fill()
+            neon(cloud, color: thunder ? UIColor(red: 1, green: 0.48, blue: 0.75, alpha: 1) : cloudColor,
+                 width: 2.7 * scale)
         }
 
         if rain || thunder {
-            for index in 0..<5 {
-                let x = rect.width * (0.20 + CGFloat(index) * 0.14)
-                let y = rect.height * (0.80 + CGFloat(index % 2) * 0.035)
+            let drops = UIBezierPath()
+            for i in 0..<4 {
+                let x = rect.minX + rect.width * (0.30 + CGFloat(i) * 0.14)
+                let y = rect.minY + rect.height * (0.76 + CGFloat(i % 2) * 0.045)
                 let drop = UIBezierPath()
                 drop.move(to: CGPoint(x: x, y: y))
-                drop.addCurve(to: CGPoint(x: x - 3.2, y: y + 10),
-                    controlPoint1: CGPoint(x: x - 4, y: y + 3), controlPoint2: CGPoint(x: x - 4, y: y + 7))
-                drop.addCurve(to: CGPoint(x: x + 3.2, y: y + 10),
-                    controlPoint1: CGPoint(x: x + 4, y: y + 7), controlPoint2: CGPoint(x: x + 4, y: y + 3))
+                drop.addCurve(to: CGPoint(x: x - 3.5*scale, y: y + 10*scale),
+                    controlPoint1: CGPoint(x: x - 2*scale, y: y + 3*scale),
+                    controlPoint2: CGPoint(x: x - 4*scale, y: y + 7*scale))
+                drop.addCurve(to: CGPoint(x: x + 3.5*scale, y: y + 10*scale),
+                    controlPoint1: CGPoint(x: x + 4*scale, y: y + 7*scale),
+                    controlPoint2: CGPoint(x: x + 2*scale, y: y + 3*scale))
                 drop.close()
-                context.saveGState()
-                context.addPath(drop.cgPath)
-                context.setShadow(offset: .zero, blur: 5, color: UIColor(red: 0.18, green: 0.72, blue: 1, alpha: 0.85).cgColor)
-                context.setFillColor(UIColor(red: 0.42, green: 0.86, blue: 1, alpha: 0.95).cgColor)
-                context.fillPath()
-                context.restoreGState()
+                drops.append(drop)
             }
+            neon(drops, color: rainColor, width: 2.2 * scale)
         }
-        if thunder {
-            let bolt = UIBezierPath()
-            bolt.move(to: CGPoint(x: rect.width * 0.63, y: rect.height * 0.73))
-            bolt.addLine(to: CGPoint(x: rect.width * 0.52, y: rect.height * 0.88))
-            bolt.addLine(to: CGPoint(x: rect.width * 0.61, y: rect.height * 0.87))
-            bolt.addLine(to: CGPoint(x: rect.width * 0.55, y: rect.height * 0.99))
-            bolt.addLine(to: CGPoint(x: rect.width * 0.76, y: rect.height * 0.82))
-            bolt.addLine(to: CGPoint(x: rect.width * 0.66, y: rect.height * 0.83))
-            bolt.close()
-            UIColor(red: 1, green: 0.88, blue: 0.34, alpha: 1).setFill()
-            bolt.fill()
-        }
+
         if snow {
-            for index in 0..<5 {
-                let center = CGPoint(x: rect.width * (0.18 + CGFloat(index) * 0.15),
-                                     y: rect.height * (0.83 + CGFloat(index % 2) * 0.04))
+            let flakes = UIBezierPath()
+            for i in 0..<3 {
+                let p = CGPoint(x: rect.minX + rect.width * (0.32 + CGFloat(i)*0.18),
+                                y: rect.minY + rect.height * (0.81 + CGFloat(i % 2)*0.045))
+                let radius = 7 * scale
                 for arm in 0..<3 {
-                    let angle = CGFloat(arm) * .pi / 3
-                    let line = UIBezierPath()
-                    line.move(to: CGPoint(x: center.x - cos(angle) * 4, y: center.y - sin(angle) * 4))
-                    line.addLine(to: CGPoint(x: center.x + cos(angle) * 4, y: center.y + sin(angle) * 4))
-                    UIColor.white.withAlphaComponent(0.95).setStroke()
-                    line.lineWidth = 1.2
-                    line.stroke()
+                    let a = CGFloat(arm) * .pi / 3
+                    let dx = cos(a) * radius
+                    let dy = sin(a) * radius
+                    flakes.move(to: CGPoint(x:p.x-dx,y:p.y-dy))
+                    flakes.addLine(to: CGPoint(x:p.x+dx,y:p.y+dy))
+                    for sign: CGFloat in [-1, 1] {
+                        let tip = CGPoint(x:p.x+dx*sign,y:p.y+dy*sign)
+                        let branch = 3.2 * scale
+                        let base = CGPoint(x:tip.x-dx/radius*branch,y:tip.y-dy/radius*branch)
+                        for side: CGFloat in [-1, 1] {
+                            let angle = a + side * .pi / 3
+                            flakes.move(to: base)
+                            flakes.addLine(to: CGPoint(x:base.x + cos(angle)*branch,
+                                                       y:base.y + sin(angle)*branch))
+                        }
+                    }
                 }
             }
+            neon(flakes, color: snowColor, width: 1.9 * scale)
         }
+
+        if thunder {
+            let bolt = UIBezierPath()
+            bolt.move(to: CGPoint(x:cx + 4*scale,y:rect.height*0.68))
+            bolt.addLine(to: CGPoint(x:cx - 6*scale,y:rect.height*0.84))
+            bolt.addLine(to: CGPoint(x:cx + 1*scale,y:rect.height*0.84))
+            bolt.addLine(to: CGPoint(x:cx - 5*scale,y:rect.height*0.98))
+            neon(bolt, color: sunColor, width: 2.7 * scale)
+        }
+
         if fog {
-            for index in 0..<3 {
-                let y = rect.height * (0.72 + CGFloat(index) * 0.075)
-                let line = UIBezierPath()
-                line.move(to: CGPoint(x: rect.width * 0.12, y: y))
-                line.addCurve(to: CGPoint(x: rect.width * 0.92, y: y - 2),
-                    controlPoint1: CGPoint(x: rect.width * 0.40, y: y - 9),
-                    controlPoint2: CGPoint(x: rect.width * 0.62, y: y + 8))
-                UIColor(red: 0.72, green: 0.91, blue: 1, alpha: 0.58).setStroke()
-                line.lineWidth = 2
-                line.lineCapStyle = .round
-                line.stroke()
+            let mist = UIBezierPath()
+            for i in 0..<3 {
+                let y = rect.minY + rect.height * (0.73 + CGFloat(i)*0.075)
+                mist.move(to: CGPoint(x:rect.minX+rect.width*0.16,y:y))
+                mist.addCurve(to: CGPoint(x:rect.maxX-rect.width*0.13,y:y-2*scale),
+                    controlPoint1: CGPoint(x:rect.midX-rect.width*0.18,y:y-8*scale),
+                    controlPoint2: CGPoint(x:rect.midX+rect.width*0.18,y:y+7*scale))
             }
+            neon(mist, color: windColor, width: 2.0 * scale)
         }
     }
 
     private func animateScene() {
         layer.removeAnimation(forKey: "myhome.weather.float")
         let float = CABasicAnimation(keyPath: "transform.translation.y")
-        float.fromValue = -3
-        float.toValue = 3
-        float.duration = (condition.contains("дожд") || condition.contains("лив")) ? 1.8 : 3.2
+        float.fromValue = -2
+        float.toValue = 2
+        float.duration = (condition.contains("дожд") || condition.contains("лив")) ? 2.0 : 3.4
         float.autoreverses = true
         float.repeatCount = .infinity
         layer.add(float, forKey: "myhome.weather.float")
         let glow = CABasicAnimation(keyPath: "shadowOpacity")
-        glow.fromValue = 0.38
-        glow.toValue = 0.78
-        glow.duration = 2.6
+        glow.fromValue = 0.32
+        glow.toValue = 0.68
+        glow.duration = 2.8
         glow.autoreverses = true
         glow.repeatCount = .infinity
         layer.add(glow, forKey: "myhome.weather.glow")
