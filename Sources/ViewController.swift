@@ -138,10 +138,35 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         header.alignment = .center
         header.distribution = .equalSpacing
 
+        let brandTitle = UILabel()
+        brandTitle.text = "MY HOME"
+        brandTitle.textColor = UIColor(red: 0.88, green: 0.97, blue: 1, alpha: 1)
+        brandTitle.font = UIFont.systemFont(ofSize: 23, weight: .heavy)
+        brandTitle.layer.shadowColor = UIColor(red: 0.16, green: 0.72, blue: 1, alpha: 1).cgColor
+        brandTitle.layer.shadowOpacity = 0.78
+        brandTitle.layer.shadowRadius = 12
+        let brandSubtitle = UILabel()
+        brandSubtitle.text = "УМНЫЙ ДОМ  ·  NEON EDITION"
+        brandSubtitle.textColor = UIColor(red: 0.40, green: 0.76, blue: 0.94, alpha: 1)
+        brandSubtitle.font = UIFont.systemFont(ofSize: 8, weight: .bold)
+        let brandStack = UIStackView(arrangedSubviews: [brandTitle, brandSubtitle])
+        brandStack.axis = .vertical
+        brandStack.alignment = .leading
+        brandStack.spacing = 1
+        header.addArrangedSubview(brandStack)
+
         qrButton = UIButton(type: .system)
         qrButton.setTitle("⌁  QR ВХОД", for: .normal)
-        qrButton.setTitleColor(UIColor(red: 0.48, green: 0.82, blue: 1, alpha: 1), for: .normal)
-        qrButton.titleLabel?.font = UIFont.systemFont(ofSize: 14, weight: .bold)
+        qrButton.setTitleColor(UIColor(red: 0.62, green: 0.91, blue: 1, alpha: 1), for: .normal)
+        qrButton.titleLabel?.font = UIFont.systemFont(ofSize: 12, weight: .heavy)
+        qrButton.backgroundColor = UIColor(red: 0.02, green: 0.16, blue: 0.30, alpha: 0.90)
+        qrButton.layer.cornerRadius = 14
+        qrButton.layer.borderWidth = 1
+        qrButton.layer.borderColor = UIColor(red: 0.30, green: 0.82, blue: 1, alpha: 0.80).cgColor
+        qrButton.layer.shadowColor = UIColor(red: 0.04, green: 0.62, blue: 1, alpha: 1).cgColor
+        qrButton.layer.shadowOpacity = 0.42
+        qrButton.layer.shadowRadius = 10
+        qrButton.contentEdgeInsets = UIEdgeInsets(top: 10, left: 14, bottom: 10, right: 14)
         qrButton.addTarget(self, action: #selector(connectQuasar), for: .touchUpInside)
         header.addArrangedSubview(qrButton)
         root.addArrangedSubview(header)
@@ -203,9 +228,19 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         startupCheckpoint("buildInterface: начало карточки климата")
         let climateCard = UIView()
         climateCard.backgroundColor = UIColor(red: 0.012, green: 0.055, blue: 0.13, alpha: 1)
+        let climateBackdrop = CAGradientLayer()
+        climateBackdrop.name = "MYHOME.climate.gradient"
+        climateBackdrop.colors = [
+            UIColor(red: 0.045, green: 0.24, blue: 0.42, alpha: 1).cgColor,
+            UIColor(red: 0.018, green: 0.095, blue: 0.22, alpha: 1).cgColor,
+            UIColor(red: 0.006, green: 0.030, blue: 0.10, alpha: 1).cgColor
+        ]
+        climateBackdrop.startPoint = CGPoint(x: 0, y: 0)
+        climateBackdrop.endPoint = CGPoint(x: 1, y: 1)
+        climateCard.layer.insertSublayer(climateBackdrop, at: 0)
         climateCard.layer.cornerRadius = 14
         climateCard.layer.borderWidth = 1.3
-        climateCard.layer.borderColor = UIColor(red: 0.10, green: 0.68, blue: 1, alpha: 0.88).cgColor
+        climateCard.layer.borderColor = UIColor(red: 0.32, green: 0.82, blue: 1, alpha: 0.94).cgColor
         climateCard.layer.shadowColor = UIColor(red: 0.08, green: 0.55, blue: 1, alpha: 1).cgColor
         climateCard.layer.shadowOpacity = 0.28
         climateCard.layer.shadowRadius = 8
@@ -663,6 +698,11 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         if let card = view.viewWithTag(771), let gradient = card.layer.sublayers?.first(where: { $0.name == "MYHOME.weather.gradient" }) {
+            gradient.frame = card.bounds
+            gradient.cornerRadius = card.layer.cornerRadius
+        }
+        if let card = view.subviews.first(where: { $0.layer.sublayers?.contains(where: { $0.name == "MYHOME.climate.gradient" }) == true }),
+           let gradient = card.layer.sublayers?.first(where: { $0.name == "MYHOME.climate.gradient" }) {
             gradient.frame = card.bounds
             gradient.cornerRadius = card.layer.cornerRadius
         }
@@ -1685,29 +1725,67 @@ private final class TemperatureHistoryChart: UIView {
             plot.minX + CGFloat(max(0, min(1, (date.timeIntervalSince1970 - first) / (24 * 3600)))) * plot.width
         }
         if samples.count > 1 {
-            for index in 1..<samples.count {
-                let previous = samples[index - 1]
-                let current = samples[index]
-                let path = UIBezierPath()
-                path.move(to: CGPoint(x: x(previous.0), y: y(previous.1)))
-                path.addLine(to: CGPoint(x: x(current.0), y: y(current.1)))
-                let midpoint = (previous.1 + current.1) / 2
-                let color = midpoint < 20
-                    ? UIColor(red: 0.18, green: 0.66, blue: 1, alpha: 1)
-                    : UIColor(red: 1, green: 0.30, blue: 0.27, alpha: 1)
-                color.setStroke()
-                path.lineWidth = 2.4
-                path.lineCapStyle = .round
-                path.stroke()
+            let points = samples.map { CGPoint(x: x($0.0), y: y($0.1)) }
+            let line = UIBezierPath()
+            line.move(to: points[0])
+            for index in 1..<points.count {
+                let previous = points[index - 1]
+                let current = points[index]
+                let middle = CGPoint(x: (previous.x + current.x) * 0.5,
+                                     y: (previous.y + current.y) * 0.5)
+                line.addQuadCurve(to: middle, controlPoint: previous)
+                if index == points.count - 1 {
+                    line.addQuadCurve(to: current, controlPoint: current)
+                }
             }
+
+            let area = UIBezierPath(cgPath: line.cgPath)
+            area.addLine(to: CGPoint(x: points.last!.x, y: plot.maxY))
+            area.addLine(to: CGPoint(x: points.first!.x, y: plot.maxY))
+            area.close()
+            context.saveGState()
+            context.addPath(area.cgPath)
+            context.clip()
+            let fillColors = [
+                UIColor(red: 0.12, green: 0.76, blue: 1, alpha: 0.34).cgColor,
+                UIColor(red: 0.04, green: 0.40, blue: 0.95, alpha: 0.13).cgColor,
+                UIColor(red: 0.02, green: 0.18, blue: 0.55, alpha: 0).cgColor
+            ] as CFArray
+            if let fill = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: fillColors, locations: [0, 0.62, 1]) {
+                context.drawLinearGradient(fill, start: CGPoint(x: 0, y: plot.minY),
+                    end: CGPoint(x: 0, y: plot.maxY), options: [])
+            }
+            context.restoreGState()
+
+            context.saveGState()
+            context.addPath(line.cgPath)
+            context.setLineCap(.round)
+            context.setLineJoin(.round)
+            context.setLineWidth(6)
+            context.setStrokeColor(UIColor(red: 0.06, green: 0.70, blue: 1, alpha: 0.42).cgColor)
+            context.setShadow(offset: .zero, blur: 10, color: UIColor(red: 0.04, green: 0.62, blue: 1, alpha: 0.95).cgColor)
+            context.strokePath()
+            context.restoreGState()
+
+            line.lineCapStyle = .round
+            line.lineJoinStyle = .round
+            line.lineWidth = 2.4
+            UIColor(red: 0.42, green: 0.91, blue: 1, alpha: 1).setStroke()
+            line.stroke()
         }
         for sample in samples {
             let point = CGPoint(x: x(sample.0), y: y(sample.1))
             let color = sample.1 < 20
                 ? UIColor(red: 0.20, green: 0.70, blue: 1, alpha: 1)
                 : UIColor(red: 1, green: 0.34, blue: 0.30, alpha: 1)
-            let dot = UIBezierPath(ovalIn: CGRect(x: point.x - 2.2, y: point.y - 2.2, width: 4.4, height: 4.4))
-            color.setFill()
+            context.saveGState()
+            context.setShadow(offset: .zero, blur: 6, color: color.cgColor)
+            let halo = UIBezierPath(ovalIn: CGRect(x: point.x - 3.2, y: point.y - 3.2, width: 6.4, height: 6.4))
+            color.withAlphaComponent(0.55).setFill()
+            halo.fill()
+            context.restoreGState()
+            let dot = UIBezierPath(ovalIn: CGRect(x: point.x - 1.8, y: point.y - 1.8, width: 3.6, height: 3.6))
+            UIColor.white.setFill()
             dot.fill()
         }
         ("24 ч назад" as NSString).draw(at: CGPoint(x: plot.minX, y: plot.maxY + 4),
