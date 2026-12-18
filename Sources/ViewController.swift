@@ -20,7 +20,6 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
     private var scenarios: [YandexScenario] = []
     private var connectionOK = false
     private var quasarConnected = false
-    private var refreshTimer: Timer?
     private var didStartStartupTasks = false
     private var isRefreshingDevices = false
     private let statusLabel = UILabel()
@@ -49,13 +48,13 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
     private var temperatureHistory: [TemperatureSample] = []
     private let temperatureHistoryKey = "MYHOME.TemperatureHistory.v1"
     private let weatherLabel = UILabel()
-    private let weatherIconLabel = UILabel()
+    private let weatherIconLabel = WeatherSceneView()
     private let weatherTemperatureLabel = UILabel()
     private let weatherFeelsLikeLabel = UILabel()
     private let weatherHumidityLabel = UILabel()
     private var weatherRefreshTimer: Timer?
     private var pendingDeviceActions = Set<String>()
-    // Локальное состояние плиток: не ждём опроса устройств после каждого касания.
+    // Локальное значение нужно только для последовательности команд; индикации состояния нет.
     private var localDevicePowerStates: [String: Bool] = [:]
     private var deviceCommandInFlight = Set<String>()
     private var queuedDeviceTargets: [String: Bool] = [:]
@@ -93,18 +92,14 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
                 self.statusLabel.text = "ВОССТАНОВЛЕНИЕ ВХОДА…"
                 self.statusLabel.textColor = UIColor(red: 0.48, green: 0.78, blue: 1, alpha: 1)
             }
-            self.refreshDevices()
             self.refreshWeather()
-            self.refreshTimer = Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] _ in
-                self?.refreshDevices()
-            }
             self.weatherRefreshTimer = Timer.scheduledTimer(withTimeInterval: 10800, repeats: true) { [weak self] _ in
                 self?.refreshWeather()
             }
         }
     }
 
-    deinit { refreshTimer?.invalidate(); weatherRefreshTimer?.invalidate() }
+    deinit { weatherRefreshTimer?.invalidate() }
     override var prefersStatusBarHidden: Bool { return true }
 
     private func startupCheckpoint(_ value: String) {
@@ -310,16 +305,9 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         weatherLabel.adjustsFontSizeToFitWidth = true
         weatherLabel.minimumScaleFactor = 0.8
 
-        weatherIconLabel.text = "☁️"
-        weatherIconLabel.font = UIFont.systemFont(ofSize: 92, weight: .regular)
-        weatherIconLabel.layer.shadowColor = UIColor(red: 0.42, green: 0.78, blue: 1, alpha: 1).cgColor
-        weatherIconLabel.layer.shadowOpacity = 0.75
-        weatherIconLabel.layer.shadowRadius = 16
-        weatherIconLabel.layer.shadowOffset = CGSize(width: 0, height: 5)
-        weatherIconLabel.textAlignment = .center
-        weatherIconLabel.contentMode = .center
         weatherIconLabel.translatesAutoresizingMaskIntoConstraints = false
         weatherIconLabel.widthAnchor.constraint(equalToConstant: 92).isActive = true
+        weatherIconLabel.heightAnchor.constraint(equalToConstant: 146).isActive = true
 
         let temperatureCaption = UILabel()
         temperatureCaption.text = "ТЕМПЕРАТУРА"
@@ -710,57 +698,7 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
     }
 
     private func updateWeatherAnimation(for condition: String) {
-        let value = condition.lowercased()
-        let symbol: String
-        let animation: CAAnimation?
-        if value.contains("снег") || value.contains("snow") {
-            symbol = "❄️"
-            let drift = CABasicAnimation(keyPath: "transform.translation.y")
-            drift.fromValue = -5
-            drift.toValue = 5
-            drift.duration = 1.8
-            drift.autoreverses = true
-            drift.repeatCount = .infinity
-            animation = drift
-        } else if value.contains("дожд") || value.contains("лив") || value.contains("морос") || value.contains("гроза") {
-            symbol = value.contains("гроза") ? "🌩️" : "🌧️"
-            let drops = CAKeyframeAnimation(keyPath: "transform.translation.y")
-            drops.values = [-5, 6, -5]
-            drops.duration = 0.75
-            drops.repeatCount = .infinity
-            animation = drops
-        } else if value.contains("малооблач") || value.contains("переменная облач") {
-            symbol = "🌤️"
-            let drift = CABasicAnimation(keyPath: "transform.translation.x")
-            drift.fromValue = -4
-            drift.toValue = 4
-            drift.duration = 3
-            drift.autoreverses = true
-            drift.repeatCount = .infinity
-            animation = drift
-        } else if value.contains("ясно") || value.contains("солнеч") {
-            symbol = "☀️"
-            let spin = CABasicAnimation(keyPath: "transform.rotation.z")
-            spin.fromValue = 0
-            spin.toValue = Double.pi * 2
-            spin.duration = 18
-            spin.repeatCount = .infinity
-            animation = spin
-        } else {
-            symbol = "☁️"
-            let drift = CABasicAnimation(keyPath: "transform.translation.x")
-            drift.fromValue = -5
-            drift.toValue = 5
-            drift.duration = 3.2
-            drift.autoreverses = true
-            drift.repeatCount = .infinity
-            animation = drift
-        }
-        weatherIconLabel.layer.removeAllAnimations()
-        weatherIconLabel.text = symbol
-        if let animation = animation {
-            weatherIconLabel.layer.add(animation, forKey: "myhome.weather")
-        }
+        weatherIconLabel.condition = condition
     }
 
     private func updateClimateTemperature() {
@@ -974,95 +912,61 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
     }
 
     private func makeDeviceButton(_ device: YandexDevice, index: Int) -> UIButton {
-        let button = UIButton(type: .custom)
+        let button = NeonDeviceButton(frame: .zero)
         button.tag = index
         button.layer.cornerRadius = 22
         button.layer.borderWidth = 1.5
-        button.clipsToBounds = false
-
-        let isOn = displayedPowerState(for: device)
-        let accent = UIColor(red: 0.16, green: 0.72, blue: 1.0, alpha: 1)
-        button.backgroundColor = isOn
-            ? UIColor(red: 0.025, green: 0.17, blue: 0.30, alpha: 1)
-            : UIColor(red: 0.018, green: 0.065, blue: 0.14, alpha: 1)
-        button.layer.borderColor = accent.withAlphaComponent(isOn ? 1.0 : 0.52).cgColor
-        button.layer.borderWidth = isOn ? 2.0 : 1.1
-        button.layer.shadowColor = accent.cgColor
-        button.layer.shadowOpacity = isOn ? 0.52 : 0.12
-        button.layer.shadowRadius = isOn ? 17 : 7
-        button.layer.shadowOffset = .zero
-
-        // Электрически-голубое неоновое свечение по внутреннему краю плитки.
-        let innerGlow = CAShapeLayer()
-        innerGlow.frame = CGRect(x: 3, y: 3, width: 1, height: 1)
-        innerGlow.path = UIBezierPath(roundedRect: button.bounds.insetBy(dx: 5, dy: 5), cornerRadius: 14).cgPath
-        innerGlow.fillColor = UIColor.clear.cgColor
-        innerGlow.strokeColor = accent.withAlphaComponent(isOn ? 0.62 : 0.16).cgColor
-        innerGlow.lineWidth = 2
-        innerGlow.shadowColor = accent.cgColor
-        innerGlow.shadowOpacity = isOn ? 0.95 : 0.12
-        innerGlow.shadowRadius = isOn ? 12 : 5
-        innerGlow.shadowOffset = .zero
-        button.layer.addSublayer(innerGlow)
+        button.layer.borderColor = UIColor(red: 0.18, green: 0.76, blue: 1, alpha: 0.95).cgColor
+        button.layer.shadowColor = UIColor(red: 0.06, green: 0.58, blue: 1, alpha: 1).cgColor
+        button.layer.shadowOpacity = 0.48
+        button.layer.shadowRadius = 13
+        button.layer.shadowOffset = CGSize(width: 0, height: 3)
 
         let icon = UILabel()
         icon.text = deviceIcon(for: device)
-        icon.font = UIFont.systemFont(ofSize: 36, weight: .medium)
-        icon.textColor = accent
-        icon.adjustsFontSizeToFitWidth = true
-        icon.minimumScaleFactor = 0.9
+        icon.font = UIFont.systemFont(ofSize: 37, weight: .medium)
+        icon.textColor = UIColor(red: 0.58, green: 0.91, blue: 1, alpha: 1)
         icon.textAlignment = .center
-        icon.backgroundColor = accent.withAlphaComponent(isOn ? 0.22 : 0.09)
+        icon.backgroundColor = UIColor(red: 0.08, green: 0.42, blue: 0.68, alpha: 0.28)
         icon.layer.cornerRadius = 25
         icon.clipsToBounds = true
         icon.layer.borderWidth = 1.2
-        icon.layer.borderColor = accent.withAlphaComponent(isOn ? 0.9 : 0.38).cgColor
-        icon.layer.shadowColor = accent.cgColor
-        icon.layer.shadowOpacity = isOn ? 0.48 : 0.12
-        icon.layer.shadowRadius = isOn ? 9 : 3
+        icon.layer.borderColor = UIColor(red: 0.28, green: 0.82, blue: 1, alpha: 0.82).cgColor
+        icon.layer.shadowColor = UIColor(red: 0.16, green: 0.72, blue: 1, alpha: 1).cgColor
+        icon.layer.shadowOpacity = 0.72
+        icon.layer.shadowRadius = 10
         icon.layer.shadowOffset = .zero
         icon.tag = 201
 
         let name = UILabel()
         name.text = displayName(for: device)
-        name.textColor = isOn ? UIColor.white : UIColor(red: 0.66, green: 0.79, blue: 0.91, alpha: 1)
-        name.font = UIFont.systemFont(ofSize: 13, weight: .bold)
+        name.textColor = UIColor(red: 0.91, green: 0.97, blue: 1, alpha: 1)
+        name.font = UIFont.systemFont(ofSize: 12, weight: .bold)
         name.textAlignment = .center
         name.numberOfLines = 1
         name.lineBreakMode = .byTruncatingTail
         name.tag = 203
+        name.layer.shadowColor = UIColor(red: 0.30, green: 0.78, blue: 1, alpha: 1).cgColor
+        name.layer.shadowOpacity = 0.42
+        name.layer.shadowRadius = 4
 
-        let state = UILabel()
-        state.text = device.supportsOnOff ? (isOn ? "●  ВКЛЮЧЕНО" : "○  ВЫКЛЮЧЕНО") : device.metrics.joined(separator: "  ·  ")
-        state.textColor = device.supportsOnOff ? (isOn ? accent : UIColor(red: 0.48, green: 0.65, blue: 0.79, alpha: 1)) : UIColor(white: 0.62, alpha: 1)
-        state.font = UIFont.systemFont(ofSize: 9, weight: .bold)
-        state.textAlignment = .center
-        state.numberOfLines = 1
-        state.tag = 202
-
-        let textStack = UIStackView(arrangedSubviews: [name, state])
-        textStack.axis = .vertical
-        textStack.alignment = .center
-        textStack.distribution = .fill
-        textStack.spacing = 5
-
-        let stack = UIStackView(arrangedSubviews: [icon, textStack])
+        let stack = UIStackView(arrangedSubviews: [icon, name])
         stack.axis = .vertical
         stack.alignment = .fill
         stack.distribution = .fill
-        stack.spacing = 4
+        stack.spacing = 7
         stack.isUserInteractionEnabled = false
         stack.translatesAutoresizingMaskIntoConstraints = false
         button.addSubview(stack)
         NSLayoutConstraint.activate([
-            stack.leadingAnchor.constraint(equalTo: button.leadingAnchor, constant: 10),
-            stack.trailingAnchor.constraint(equalTo: button.trailingAnchor, constant: -10),
+            stack.leadingAnchor.constraint(equalTo: button.leadingAnchor, constant: 9),
+            stack.trailingAnchor.constraint(equalTo: button.trailingAnchor, constant: -9),
             stack.centerYAnchor.constraint(equalTo: button.centerYAnchor),
-            icon.heightAnchor.constraint(equalToConstant: 54),
-            name.heightAnchor.constraint(equalToConstant: 17),
-            state.heightAnchor.constraint(equalToConstant: 13)
+            icon.heightAnchor.constraint(equalToConstant: 52),
+            name.heightAnchor.constraint(equalToConstant: 18)
         ])
         button.accessibilityIdentifier = device.id
+        button.accessibilityLabel = displayName(for: device)
         button.addTarget(self, action: #selector(deviceButtonTapped(_:)), for: .touchUpInside)
         button.alpha = hiddenDeviceIDs.contains(device.id) ? 0.58 : 1.0
 
@@ -1075,6 +979,11 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
             ? UIColor(red: 0.10, green: 0.72, blue: 0.55, alpha: 1)
             : UIColor(red: 0.88, green: 0.25, blue: 0.30, alpha: 1)
         badge.layer.cornerRadius = 13
+        badge.layer.borderWidth = 1
+        badge.layer.borderColor = UIColor.white.withAlphaComponent(0.65).cgColor
+        badge.layer.shadowColor = UIColor(red: 0.08, green: 0.58, blue: 1, alpha: 1).cgColor
+        badge.layer.shadowOpacity = 0.45
+        badge.layer.shadowRadius = 7
         badge.isHidden = !isEditingDevices
         badge.accessibilityIdentifier = device.id
         badge.addTarget(self, action: #selector(toggleDeviceVisibility(_:)), for: .touchUpInside)
@@ -1194,36 +1103,6 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         }
     }
 
-    private func updateDeviceButton(_ button: UIButton, device: YandexDevice) {
-        let isOn = displayedPowerState(for: device)
-        let accent = UIColor(red: 0.16, green: 0.72, blue: 1.0, alpha: 1)
-        button.backgroundColor = isOn
-            ? UIColor(red: 0.012, green: 0.105, blue: 0.22, alpha: 1)
-            : UIColor(red: 0.008, green: 0.035, blue: 0.085, alpha: 1)
-        button.layer.borderColor = accent.withAlphaComponent(isOn ? 1.0 : 0.52).cgColor
-        button.layer.borderWidth = isOn ? 1.8 : 1.3
-        button.layer.shadowColor = accent.cgColor
-        button.layer.shadowOpacity = isOn ? 0.62 : 0.16
-        button.layer.shadowRadius = isOn ? 15 : 5
-        if let glow = button.layer.sublayers?.compactMap({ $0 as? CAShapeLayer }).first {
-            glow.strokeColor = accent.withAlphaComponent(isOn ? 0.62 : 0.16).cgColor
-            glow.shadowColor = accent.cgColor
-            glow.shadowOpacity = isOn ? 0.95 : 0.12
-        }
-        (button.viewWithTag(201) as? UILabel)?.textColor = accent
-        if let icon = button.viewWithTag(201) as? UILabel {
-            icon.backgroundColor = accent.withAlphaComponent(isOn ? 0.22 : 0.09)
-            icon.layer.borderColor = accent.withAlphaComponent(isOn ? 0.9 : 0.38).cgColor
-            icon.layer.shadowOpacity = isOn ? 0.48 : 0.12
-        }
-        let state = button.viewWithTag(202) as? UILabel
-        state?.text = device.supportsOnOff ? (isOn ? "●  ВКЛЮЧЕНО" : "○  ВЫКЛЮЧЕНО") : device.metrics.joined(separator: "  ·  ")
-        state?.textColor = device.supportsOnOff
-            ? (isOn ? accent : UIColor(red: 0.48, green: 0.65, blue: 0.79, alpha: 1))
-            : UIColor(white: 0.62, alpha: 1)
-        (button.viewWithTag(203) as? UILabel)?.textColor = isOn ? UIColor.white : UIColor(red: 0.66, green: 0.79, blue: 0.91, alpha: 1)
-    }
-
     @objc private func armSecurityTapped() {
         guard !isArmingSecurity else { return }
 
@@ -1234,8 +1113,6 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
             .filter {
                 !hiddenDeviceIDs.contains($0.id) &&
                 $0.supportsOnOff &&
-                $0.isAvailable != false &&
-                $0.isOn != false &&
                 !pendingDeviceActions.contains($0.id)
             }
 
@@ -1358,7 +1235,6 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         devices[sender.tag] = YandexDevice(id: device.id, name: device.name, type: device.type,
             itemType: device.itemType, isOn: target, supportsOnOff: device.supportsOnOff,
             metrics: device.metrics, isAvailable: device.isAvailable)
-        updateDeviceButton(sender, device: devices[sender.tag])
         updateTiles()
         sendQueuedDeviceCommand(device, target: target)
     }
@@ -1475,6 +1351,165 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
     }
 }
 
+
+private final class NeonDeviceButton: UIButton {
+    private let surface = CAGradientLayer()
+    private let reflection = CAGradientLayer()
+    private let rim = CAShapeLayer()
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        isOpaque = false
+        surface.colors = [
+            UIColor(red: 0.035, green: 0.22, blue: 0.39, alpha: 1).cgColor,
+            UIColor(red: 0.012, green: 0.075, blue: 0.17, alpha: 1).cgColor,
+            UIColor(red: 0.004, green: 0.025, blue: 0.085, alpha: 1).cgColor
+        ]
+        surface.locations = [0, 0.42, 1]
+        surface.startPoint = CGPoint(x: 0.12, y: 0)
+        surface.endPoint = CGPoint(x: 0.88, y: 1)
+        layer.insertSublayer(surface, at: 0)
+        reflection.colors = [
+            UIColor(white: 1, alpha: 0.24).cgColor,
+            UIColor(red: 0.38, green: 0.82, blue: 1, alpha: 0.10).cgColor,
+            UIColor(white: 1, alpha: 0).cgColor
+        ]
+        reflection.locations = [0, 0.34, 1]
+        reflection.startPoint = CGPoint(x: 0, y: 0)
+        reflection.endPoint = CGPoint(x: 1, y: 1)
+        layer.addSublayer(reflection)
+        rim.fillColor = UIColor.clear.cgColor
+        rim.strokeColor = UIColor(red: 0.40, green: 0.88, blue: 1, alpha: 0.62).cgColor
+        rim.lineWidth = 1
+        rim.shadowColor = UIColor(red: 0.16, green: 0.72, blue: 1, alpha: 1).cgColor
+        rim.shadowOpacity = 0.85
+        rim.shadowRadius = 7
+        layer.addSublayer(rim)
+    }
+
+    required init?(coder: NSCoder) { super.init(coder: coder) }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let radius = layer.cornerRadius
+        surface.frame = bounds
+        surface.cornerRadius = radius
+        reflection.frame = CGRect(x: 2, y: 2, width: max(0, bounds.width - 4), height: max(0, bounds.height * 0.48))
+        reflection.cornerRadius = max(0, radius - 2)
+        rim.frame = bounds
+        rim.path = UIBezierPath(roundedRect: bounds.insetBy(dx: 3, dy: 3), cornerRadius: max(1, radius - 3)).cgPath
+    }
+}
+
+private final class WeatherSceneView: UIView {
+    var condition: String = "облачно" {
+        didSet { setNeedsDisplay(); animateScene() }
+    }
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        backgroundColor = .clear
+        isOpaque = false
+        contentMode = .redraw
+    }
+
+    required init?(coder: NSCoder) { super.init(coder: coder) }
+
+    override func draw(_ rect: CGRect) {
+        guard let context = UIGraphicsGetCurrentContext() else { return }
+        let value = condition.lowercased()
+        let sunny = value.contains("ясно") || value.contains("солнеч")
+        let rainy = value.contains("дожд") || value.contains("лив") || value.contains("морос")
+        let storm = value.contains("гроза")
+        let snowy = value.contains("снег") || value.contains("snow")
+        let partly = value.contains("малооблач") || value.contains("переменная облач")
+        let sunCenter = CGPoint(x: rect.width * 0.64, y: rect.height * 0.34)
+
+        if sunny || partly {
+            let radius = rect.width * 0.19
+            let glow = UIBezierPath(ovalIn: CGRect(x: sunCenter.x - radius * 1.65, y: sunCenter.y - radius * 1.65, width: radius * 3.3, height: radius * 3.3))
+            UIColor(red: 1, green: 0.72, blue: 0.25, alpha: 0.17).setFill()
+            glow.fill()
+            let sun = UIBezierPath(ovalIn: CGRect(x: sunCenter.x - radius, y: sunCenter.y - radius, width: radius * 2, height: radius * 2))
+            context.saveGState()
+            context.addPath(sun.cgPath)
+            context.setFillColor(UIColor(red: 1, green: 0.78, blue: 0.32, alpha: 1).cgColor)
+            context.setShadow(offset: CGSize(width: 0, height: 3), blur: 12, color: UIColor(red: 1, green: 0.66, blue: 0.20, alpha: 0.8).cgColor)
+            context.fillPath()
+            context.restoreGState()
+        }
+
+        if !sunny {
+            let box = CGRect(x: rect.width * 0.10, y: rect.height * 0.38, width: rect.width * 0.78, height: rect.height * 0.38)
+            let cloud = UIBezierPath()
+            cloud.move(to: CGPoint(x: box.minX + box.width * 0.14, y: box.maxY))
+            cloud.addCurve(to: CGPoint(x: box.minX + box.width * 0.24, y: box.minY + box.height * 0.50),
+                           controlPoint1: CGPoint(x: box.minX - 2, y: box.minY + box.height * 0.76),
+                           controlPoint2: CGPoint(x: box.minX + box.width * 0.02, y: box.minY + box.height * 0.45))
+            cloud.addCurve(to: CGPoint(x: box.minX + box.width * 0.56, y: box.minY + box.height * 0.34),
+                           controlPoint1: CGPoint(x: box.minX + box.width * 0.24, y: box.minY + box.height * 0.08),
+                           controlPoint2: CGPoint(x: box.minX + box.width * 0.46, y: box.minY + box.height * 0.02))
+            cloud.addCurve(to: CGPoint(x: box.minX + box.width * 0.86, y: box.minY + box.height * 0.58),
+                           controlPoint1: CGPoint(x: box.minX + box.width * 0.70, y: box.minY + box.height * 0.08),
+                           controlPoint2: CGPoint(x: box.maxX + 2, y: box.minY + box.height * 0.28))
+            cloud.addCurve(to: CGPoint(x: box.minX + box.width * 0.80, y: box.maxY),
+                           controlPoint1: CGPoint(x: box.maxX + 2, y: box.maxY - 2),
+                           controlPoint2: CGPoint(x: box.maxX - 2, y: box.maxY))
+            cloud.close()
+            context.saveGState()
+            context.addPath(cloud.cgPath)
+            let colors = [
+                UIColor(red: 0.98, green: 1, blue: 1, alpha: 1).cgColor,
+                UIColor(red: 0.48, green: 0.74, blue: 0.91, alpha: 1).cgColor,
+                UIColor(red: 0.13, green: 0.34, blue: 0.55, alpha: 1).cgColor
+            ] as CFArray
+            if let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: [0, 0.48, 1]) {
+                context.setShadow(offset: CGSize(width: 0, height: 5), blur: 13, color: UIColor(red: 0.12, green: 0.58, blue: 1, alpha: 0.65).cgColor)
+                context.clip()
+                context.drawLinearGradient(gradient, start: CGPoint(x: 0, y: box.minY), end: CGPoint(x: 0, y: box.maxY), options: [])
+            }
+            context.restoreGState()
+            let shine = UIBezierPath(arcCenter: CGPoint(x: box.midX, y: box.minY + box.height * 0.34),
+                                     radius: box.width * 0.20, startAngle: .pi, endAngle: .pi * 1.88, clockwise: true)
+            UIColor.white.withAlphaComponent(0.48).setStroke()
+            shine.lineWidth = 2
+            shine.stroke()
+        }
+
+        if rainy || storm {
+            for index in 0..<4 {
+                let x = rect.width * (0.25 + CGFloat(index) * 0.15)
+                let y = rect.height * (0.79 + CGFloat(index % 2) * 0.04)
+                let drop = UIBezierPath()
+                drop.move(to: CGPoint(x: x, y: y))
+                drop.addQuadCurve(to: CGPoint(x: x - 3, y: y + 9), controlPoint: CGPoint(x: x - 5, y: y + 4))
+                drop.addQuadCurve(to: CGPoint(x: x + 3, y: y + 9), controlPoint: CGPoint(x: x + 5, y: y + 4))
+                drop.close()
+                UIColor(red: 0.35, green: 0.82, blue: 1, alpha: 0.95).setFill()
+                drop.fill()
+            }
+        } else if snowy {
+            for index in 0..<4 {
+                let x = rect.width * (0.22 + CGFloat(index) * 0.17)
+                let y = rect.height * (0.80 + CGFloat(index % 2) * 0.04)
+                let flake = UIBezierPath(ovalIn: CGRect(x: x - 2.2, y: y - 2.2, width: 4.4, height: 4.4))
+                UIColor.white.setFill()
+                flake.fill()
+            }
+        }
+    }
+
+    private func animateScene() {
+        layer.removeAnimation(forKey: "myhome.weather.float")
+        let float = CABasicAnimation(keyPath: "transform.translation.y")
+        float.fromValue = -3
+        float.toValue = 3
+        float.duration = condition.lowercased().contains("дожд") ? 1.1 : 2.8
+        float.autoreverses = true
+        float.repeatCount = .infinity
+        layer.add(float, forKey: "myhome.weather.float")
+    }
+}
 
 private final class TemperatureHistoryChart: UIView {
     var samples: [(Date, Double)] = [] {
