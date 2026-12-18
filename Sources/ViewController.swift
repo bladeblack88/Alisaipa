@@ -564,7 +564,7 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
 
     @objc private func connectQuasar() {
         let controller = QuasarQRViewController()
-        controller.modalPresentationStyle = .formSheet
+        controller.modalPresentationStyle = .fullScreen
         controller.onDevicesLoaded = { [weak self] devices in
             guard let self = self else { return }
             self.quasarConnected = true
