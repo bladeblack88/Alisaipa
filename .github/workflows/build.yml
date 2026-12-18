@@ -14,12 +14,12 @@ permissions:
   contents: write
 
 concurrency:
-  group: myhome-ios-build-intel-fast
+  group: myhome-ios-build-arm-fast
   cancel-in-progress: false
 
 jobs:
   build:
-    runs-on: macos-15-intel
+    runs-on: macos-15
     timeout-minutes: 45
     steps:
       - name: Checkout
