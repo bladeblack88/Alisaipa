@@ -1152,31 +1152,31 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
 
     private func setDevicePower(device: YandexDevice, on: Bool,
                                 completion: @escaping (Result<Void, Error>) -> Void) {
-        // Основной путь — официальный Yandex Smart Home API.
-        // Quasar используется только как резерв, если официальный запрос не прошёл.
-        YandexAPI.shared.setPower(device: device, on: on) { result in
-            switch result {
-            case .success:
-                completion(.success(()))
-            case .failure(let yandexError):
-                guard self.quasarConnected else {
-                    completion(.failure(yandexError))
-                    return
-                }
-                DiagnosticsLogger.shared.write("YANDEX API: команда не прошла, пробую Quasar: \(yandexError.localizedDescription)")
-                QuasarAPI.shared.setPower(device: device, on: on) { fallback in
-                    switch fallback {
-                    case .success:
-                        DiagnosticsLogger.shared.write("QUASAR: резервная команда выполнена")
-                        completion(.success(()))
-                    case .failure(let quasarError):
-                        let combined = NSError(domain: "MYHOME.Power", code: 1,
-                            userInfo: [NSLocalizedDescriptionKey:
-                                "Yandex: \(yandexError.localizedDescription)\nQuasar: \(quasarError.localizedDescription)"])
-                        completion(.failure(combined))
+        // После QR-входа отправляем команду через уже подготовленную Quasar-сессию:
+        // не ждём сначала тайм-аут официального API. Если резервный путь не сработал,
+        // пробуем официальный Yandex Smart Home API.
+        if quasarConnected {
+            QuasarAPI.shared.setPower(device: device, on: on) { quasarResult in
+                switch quasarResult {
+                case .success:
+                    completion(.success(()))
+                case .failure(let quasarError):
+                    DiagnosticsLogger.shared.write("QUASAR: быстрый путь не прошёл, пробую Yandex API: \(quasarError.localizedDescription)")
+                    YandexAPI.shared.setPower(device: device, on: on) { yandexResult in
+                        switch yandexResult {
+                        case .success:
+                            completion(.success(()))
+                        case .failure(let yandexError):
+                            let combined = NSError(domain: "MYHOME.Power", code: 1,
+                                userInfo: [NSLocalizedDescriptionKey:
+                                    "Quasar: \(quasarError.localizedDescription)\nYandex: \(yandexError.localizedDescription)"])
+                            completion(.failure(combined))
+                        }
                     }
                 }
             }
+        } else {
+            YandexAPI.shared.setPower(device: device, on: on, completion: completion)
         }
     }
 
