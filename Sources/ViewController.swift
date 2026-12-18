@@ -41,6 +41,13 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
     private let cameraAudioButton = UIButton(type: .system)
     private let climateTemperatureLabel = UILabel()
     private let climateHumidityLabel = UILabel()
+    private let temperatureChartView = TemperatureHistoryChart()
+    private struct TemperatureSample: Codable {
+        let timestamp: TimeInterval
+        let value: Double
+    }
+    private var temperatureHistory: [TemperatureSample] = []
+    private let temperatureHistoryKey = "MYHOME.TemperatureHistory.v1"
     private let weatherLabel = UILabel()
     private let weatherIconLabel = UILabel()
     private let weatherTemperatureLabel = UILabel()
@@ -61,6 +68,10 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         UIApplication.shared.isIdleTimerDisabled = true
         startupCheckpoint("viewDidLoad: начало")
         hiddenDeviceIDs = Set(UserDefaults.standard.stringArray(forKey: hiddenDevicesKey) ?? [])
+        if let data = UserDefaults.standard.data(forKey: temperatureHistoryKey),
+           let saved = try? JSONDecoder().decode([TemperatureSample].self, from: data) {
+            temperatureHistory = saved.filter { Date().timeIntervalSince1970 - $0.timestamp <= 24 * 60 * 60 }
+        }
         deviceOrderIDs = UserDefaults.standard.stringArray(forKey: deviceOrderKey) ?? []
         startupCheckpoint("viewDidLoad: настройки прочитаны")
         buildInterface()
@@ -324,14 +335,28 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
             weatherContent.bottomAnchor.constraint(equalTo: weatherCard.bottomAnchor, constant: -6)
         ])
         startupCheckpoint("buildInterface: содержимое погоды создано")
-        let climateWeatherStack = UIStackView(arrangedSubviews: [weatherCard, climateControlRow])
+        // Почасовой график температуры располагается сразу под карточкой датчика.
+        temperatureChartView.translatesAutoresizingMaskIntoConstraints = false
+        temperatureChartView.backgroundColor = UIColor(red: 0.018, green: 0.045, blue: 0.095, alpha: 1)
+        temperatureChartView.layer.cornerRadius = 13
+        temperatureChartView.layer.borderWidth = 1.1
+        temperatureChartView.layer.borderColor = UIColor(red: 0.18, green: 0.62, blue: 1, alpha: 0.72).cgColor
+        temperatureChartView.layer.shadowColor = UIColor(red: 0.10, green: 0.48, blue: 1, alpha: 1).cgColor
+        temperatureChartView.layer.shadowOpacity = 0.28
+        temperatureChartView.layer.shadowRadius = 9
+        temperatureChartView.layer.shadowOffset = .zero
+        temperatureChartView.samples = temperatureHistory.map { (Date(timeIntervalSince1970: $0.timestamp), $0.value) }
+
+        let climateWeatherStack = UIStackView(arrangedSubviews: [weatherCard, climateControlRow, temperatureChartView])
         climateWeatherStack.axis = .vertical
         climateWeatherStack.alignment = .fill
         climateWeatherStack.distribution = .fill
-        climateWeatherStack.spacing = 3
+        climateWeatherStack.spacing = 5
         NSLayoutConstraint.activate([
             weatherCard.widthAnchor.constraint(equalTo: climateWeatherStack.widthAnchor),
-            climateControlRow.widthAnchor.constraint(equalTo: climateWeatherStack.widthAnchor)
+            climateControlRow.widthAnchor.constraint(equalTo: climateWeatherStack.widthAnchor),
+            temperatureChartView.widthAnchor.constraint(equalTo: climateWeatherStack.widthAnchor),
+            temperatureChartView.heightAnchor.constraint(equalToConstant: 104)
         ])
 
         // Compact live camera tile, using the tested HLS + AVPlayer pipeline.
@@ -425,10 +450,14 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
 
     private func makeButton(symbol: String, title: String, detail: String, index: Int) -> UIButton {
         let button = UIButton(type: .custom)
-        button.backgroundColor = UIColor(white: 0.20, alpha: 1)
+        button.backgroundColor = UIColor(red: 0.025, green: 0.075, blue: 0.15, alpha: 1)
         button.layer.cornerRadius = 18
-        button.layer.borderWidth = 1
-        button.layer.borderColor = UIColor(white: 0.34, alpha: 1).cgColor
+        button.layer.borderWidth = 1.2
+        button.layer.borderColor = UIColor(red: 0.16, green: 0.62, blue: 1, alpha: 0.62).cgColor
+        button.layer.shadowColor = UIColor(red: 0.08, green: 0.46, blue: 1, alpha: 1).cgColor
+        button.layer.shadowOpacity = 0.24
+        button.layer.shadowRadius = 8
+        button.layer.shadowOffset = .zero
         button.tag = index
         button.addTarget(self, action: #selector(sectionTapped(_:)), for: .touchUpInside)
 
@@ -710,6 +739,9 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         if let selected = selected {
             climateTemperatureLabel.text = "🌡  " + (selected.1.map { $0 + "°" } ?? "--°")
             climateHumidityLabel.text = "💧  " + (selected.2.map { $0 + "%" } ?? "--%")
+            if let rawTemperature = selected.1, let temperature = Double(rawTemperature) {
+                recordTemperature(temperature)
+            }
             DiagnosticsLogger.shared.write("КЛИМАТ: датчик «\(selected.0.name)», показания=\(selected.0.metrics.joined(separator: " | "))")
         } else {
             climateTemperatureLabel.text = "🌡  --°"
@@ -720,6 +752,21 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
             }.map { $0.name }
             DiagnosticsLogger.shared.write("КЛИМАТ: показания не найдены; устройств=\(devices.count), кандидаты=\(sensorNames.joined(separator: ", "))")
         }
+    }
+
+    private func recordTemperature(_ value: Double) {
+        let now = Date().timeIntervalSince1970
+        let hourBucket = Int(now / 3600)
+        if let last = temperatureHistory.last, Int(last.timestamp / 3600) == hourBucket {
+            temperatureHistory[temperatureHistory.count - 1] = TemperatureSample(timestamp: now, value: value)
+        } else {
+            temperatureHistory.append(TemperatureSample(timestamp: now, value: value))
+        }
+        temperatureHistory = temperatureHistory.filter { now - $0.timestamp <= 24 * 60 * 60 }
+        if let data = try? JSONEncoder().encode(temperatureHistory) {
+            UserDefaults.standard.set(data, forKey: temperatureHistoryKey)
+        }
+        temperatureChartView.samples = temperatureHistory.map { (Date(timeIntervalSince1970: $0.timestamp), $0.value) }
     }
 
     @objc private func scenariosTapped(_ sender: UIButton) {
@@ -881,8 +928,8 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
             ? UIColor(red: 0.12, green: 0.98, blue: 0.84, alpha: 1)
             : UIColor(white: 0.62, alpha: 1)
         button.backgroundColor = isOn
-            ? UIColor(red: 0.025, green: 0.22, blue: 0.21, alpha: 1)
-            : UIColor(white: 0.13, alpha: 1)
+            ? UIColor(red: 0.015, green: 0.16, blue: 0.30, alpha: 1)
+            : UIColor(red: 0.025, green: 0.055, blue: 0.105, alpha: 1)
         button.layer.borderColor = accent.withAlphaComponent(isOn ? 0.95 : 0.38).cgColor
         button.layer.shadowColor = accent.cgColor
         button.layer.shadowOpacity = isOn ? 0.48 : 0.04
@@ -1092,8 +1139,8 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
 
     private func updateDeviceButton(_ button: UIButton, device: YandexDevice) {
         let isOn = displayedPowerState(for: device)
-        let accent = isOn ? UIColor(red: 0.12, green: 0.98, blue: 0.84, alpha: 1) : UIColor(white: 0.62, alpha: 1)
-        button.backgroundColor = isOn ? UIColor(red: 0.025, green: 0.22, blue: 0.21, alpha: 1) : UIColor(white: 0.13, alpha: 1)
+        let accent = isOn ? UIColor(red: 0.20, green: 0.72, blue: 1, alpha: 1) : UIColor(red: 0.42, green: 0.58, blue: 0.72, alpha: 1)
+        button.backgroundColor = isOn ? UIColor(red: 0.015, green: 0.16, blue: 0.30, alpha: 1) : UIColor(red: 0.025, green: 0.055, blue: 0.105, alpha: 1)
         button.layer.borderColor = accent.withAlphaComponent(isOn ? 0.95 : 0.38).cgColor
         button.layer.shadowColor = accent.cgColor
         button.layer.shadowOpacity = isOn ? 0.48 : 0.04
@@ -1349,5 +1396,94 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: "Понятно", style: .default))
         present(alert, animated: true)
+    }
+}
+
+
+private final class TemperatureHistoryChart: UIView {
+    var samples: [(Date, Double)] = [] {
+        didSet { setNeedsDisplay() }
+    }
+
+    override func draw(_ rect: CGRect) {
+        guard let context = UIGraphicsGetCurrentContext() else { return }
+        let bounds = rect.insetBy(dx: 10, dy: 8)
+        let header = "ТЕМПЕРАТУРА · 24 ЧАСА"
+        (header as NSString).draw(at: CGPoint(x: bounds.minX, y: bounds.minY),
+            withAttributes: [.font: UIFont.systemFont(ofSize: 8, weight: .bold),
+                             .foregroundColor: UIColor(red: 0.52, green: 0.76, blue: 1, alpha: 1)])
+        let plot = CGRect(x: bounds.minX + 23, y: bounds.minY + 18,
+                          width: max(1, bounds.width - 29), height: max(1, bounds.height - 34))
+        let values = samples.map { $0.1 }
+        let low = min(12, (values.min() ?? 16) - 2)
+        let high = max(28, (values.max() ?? 24) + 2)
+        func y(_ value: Double) -> CGFloat {
+            plot.maxY - CGFloat((value - low) / max(1, high - low)) * plot.height
+        }
+
+        context.setStrokeColor(UIColor(red: 0.25, green: 0.48, blue: 0.70, alpha: 0.22).cgColor)
+        context.setLineWidth(0.6)
+        for fraction in [0.0, 0.5, 1.0] {
+            let yy = plot.minY + CGFloat(fraction) * plot.height
+            context.move(to: CGPoint(x: plot.minX, y: yy))
+            context.addLine(to: CGPoint(x: plot.maxX, y: yy))
+        }
+        context.strokePath()
+
+        let thresholdY = y(20)
+        context.saveGState()
+        context.setLineDash(phase: 0, lengths: [3, 3])
+        context.setStrokeColor(UIColor(red: 1, green: 0.52, blue: 0.38, alpha: 0.48).cgColor)
+        context.move(to: CGPoint(x: plot.minX, y: thresholdY))
+        context.addLine(to: CGPoint(x: plot.maxX, y: thresholdY))
+        context.strokePath()
+        context.restoreGState()
+        ("20°" as NSString).draw(at: CGPoint(x: bounds.minX, y: thresholdY - 5),
+            withAttributes: [.font: UIFont.systemFont(ofSize: 7, weight: .medium),
+                             .foregroundColor: UIColor(red: 1, green: 0.55, blue: 0.42, alpha: 0.9)])
+
+        guard samples.count >= 1 else {
+            ("Собираем почасовые показания…" as NSString).draw(at: CGPoint(x: plot.minX + 4, y: plot.midY - 5),
+                withAttributes: [.font: UIFont.systemFont(ofSize: 8),
+                                 .foregroundColor: UIColor(white: 0.62, alpha: 1)])
+            return
+        }
+        let now = Date().timeIntervalSince1970
+        let first = now - 24 * 3600
+        func x(_ date: Date) -> CGFloat {
+            plot.minX + CGFloat(max(0, min(1, (date.timeIntervalSince1970 - first) / (24 * 3600)))) * plot.width
+        }
+        if samples.count > 1 {
+            for index in 1..<samples.count {
+                let previous = samples[index - 1]
+                let current = samples[index]
+                let path = UIBezierPath()
+                path.move(to: CGPoint(x: x(previous.0), y: y(previous.1)))
+                path.addLine(to: CGPoint(x: x(current.0), y: y(current.1)))
+                let midpoint = (previous.1 + current.1) / 2
+                let color = midpoint < 20
+                    ? UIColor(red: 0.18, green: 0.66, blue: 1, alpha: 1)
+                    : UIColor(red: 1, green: 0.30, blue: 0.27, alpha: 1)
+                color.setStroke()
+                path.lineWidth = 2.4
+                path.lineCapStyle = .round
+                path.stroke()
+            }
+        }
+        for sample in samples {
+            let point = CGPoint(x: x(sample.0), y: y(sample.1))
+            let color = sample.1 < 20
+                ? UIColor(red: 0.20, green: 0.70, blue: 1, alpha: 1)
+                : UIColor(red: 1, green: 0.34, blue: 0.30, alpha: 1)
+            let dot = UIBezierPath(ovalIn: CGRect(x: point.x - 2.2, y: point.y - 2.2, width: 4.4, height: 4.4))
+            color.setFill()
+            dot.fill()
+        }
+        ("24 ч назад" as NSString).draw(at: CGPoint(x: plot.minX, y: plot.maxY + 4),
+            withAttributes: [.font: UIFont.systemFont(ofSize: 7),
+                             .foregroundColor: UIColor(white: 0.55, alpha: 1)])
+        ("Сейчас" as NSString).draw(at: CGPoint(x: plot.maxX - 27, y: plot.maxY + 4),
+            withAttributes: [.font: UIFont.systemFont(ofSize: 7),
+                             .foregroundColor: UIColor(white: 0.55, alpha: 1)])
     }
 }
