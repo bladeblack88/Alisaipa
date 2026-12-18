@@ -1153,11 +1153,12 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         setDevicePower(device: device, on: target) { [weak self] result in
             DispatchQueue.main.async {
                 guard let self = self else { return }
-                if let nextTarget = self.queuedDeviceTargets.removeValue(forKey: device.id) {
+                let nextTarget = self.queuedDeviceTargets.removeValue(forKey: device.id)
+                self.deviceCommandInFlight.remove(device.id)
+                if let nextTarget = nextTarget {
                     self.sendQueuedDeviceCommand(device, target: nextTarget)
                     return
                 }
-                self.deviceCommandInFlight.remove(device.id)
                 if case .failure(let error) = result {
                     DiagnosticsLogger.shared.write("КОМАНДА УСТРОЙСТВУ \(device.name): \(error.localizedDescription)")
                 }
@@ -1325,70 +1326,56 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
 
 private final class NeonDeviceButton: UIButton {
     private let surface = CAGradientLayer()
-    private let reflection = CAGradientLayer()
     private let rim = CAShapeLayer()
-    private let innerRim = CAShapeLayer()
 
     override init(frame: CGRect) {
         super.init(frame: frame)
         isOpaque = false
         surface.colors = [
-            UIColor(red: 0.055, green: 0.31, blue: 0.53, alpha: 1).cgColor,
-            UIColor(red: 0.018, green: 0.105, blue: 0.24, alpha: 1).cgColor,
-            UIColor(red: 0.004, green: 0.028, blue: 0.095, alpha: 1).cgColor
+            UIColor(red: 0.035, green: 0.20, blue: 0.36, alpha: 1).cgColor,
+            UIColor(red: 0.012, green: 0.075, blue: 0.17, alpha: 1).cgColor
         ]
-        surface.locations = [0, 0.42, 1]
-        surface.startPoint = CGPoint(x: 0.12, y: 0)
-        surface.endPoint = CGPoint(x: 0.88, y: 1)
+        surface.locations = [0, 1]
+        surface.startPoint = CGPoint(x: 0.15, y: 0)
+        surface.endPoint = CGPoint(x: 0.85, y: 1)
         layer.insertSublayer(surface, at: 0)
-        reflection.colors = [
-            UIColor(white: 1, alpha: 0.32).cgColor,
-            UIColor(red: 0.42, green: 0.86, blue: 1, alpha: 0.16).cgColor,
-            UIColor(white: 1, alpha: 0).cgColor
-        ]
-        reflection.locations = [0, 0.34, 1]
-        reflection.startPoint = CGPoint(x: 0, y: 0)
-        reflection.endPoint = CGPoint(x: 1, y: 1)
-        layer.addSublayer(reflection)
         rim.fillColor = UIColor.clear.cgColor
-        rim.strokeColor = UIColor(red: 0.40, green: 0.88, blue: 1, alpha: 0.62).cgColor
-        rim.lineWidth = 1
-        rim.shadowColor = UIColor(red: 0.16, green: 0.72, blue: 1, alpha: 1).cgColor
-        rim.shadowOpacity = 0.85
-        rim.shadowRadius = 7
+        rim.strokeColor = UIColor(red: 0.30, green: 0.78, blue: 1, alpha: 0.58).cgColor
+        rim.lineWidth = 0.9
+        rim.shadowColor = UIColor(red: 0.10, green: 0.62, blue: 1, alpha: 1).cgColor
+        rim.shadowOpacity = 0.48
+        rim.shadowRadius = 6
         layer.addSublayer(rim)
-        innerRim.fillColor = UIColor.clear.cgColor
-        innerRim.strokeColor = UIColor(white: 1, alpha: 0.12).cgColor
-        innerRim.lineWidth = 1
-        layer.addSublayer(innerRim)
+        layer.shadowColor = UIColor(red: 0.05, green: 0.48, blue: 1, alpha: 1).cgColor
+        layer.shadowOpacity = 0.34
+        layer.shadowRadius = 10
+        layer.shadowOffset = CGSize(width: 0, height: 2)
+        clipsToBounds = false
     }
 
     required init?(coder: NSCoder) { super.init(coder: coder) }
 
     override var isHighlighted: Bool {
         didSet {
-            let duration = isHighlighted ? 0.08 : 0.22
-            UIView.animate(withDuration: duration, delay: 0,
-                options: [.beginFromCurrentState, .allowUserInteraction], animations: {
-                    self.transform = self.isHighlighted ? CGAffineTransform(scaleX: 0.965, y: 0.965) : .identity
-                    self.layer.shadowOpacity = self.isHighlighted ? 0.95 : 0.56
-                    self.layer.shadowRadius = self.isHighlighted ? 20 : 13
-                }, completion: nil)
-            rim.shadowOpacity = isHighlighted ? 1 : 0.92
+            UIView.animate(withDuration: isHighlighted ? 0.07 : 0.15,
+                           delay: 0,
+                           options: [.beginFromCurrentState, .allowUserInteraction],
+                           animations: {
+                self.transform = self.isHighlighted
+                    ? CGAffineTransform(scaleX: 0.975, y: 0.975)
+                    : .identity
+            }, completion: nil)
+            rim.shadowOpacity = isHighlighted ? 0.82 : 0.48
         }
     }
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        let radius = layer.cornerRadius
         surface.frame = bounds
-        surface.cornerRadius = radius
-        reflection.frame = CGRect(x: 2, y: 2, width: max(0, bounds.width - 4), height: max(0, bounds.height * 0.48))
-        reflection.cornerRadius = max(0, radius - 2)
+        surface.cornerRadius = layer.cornerRadius
         rim.frame = bounds
-        rim.path = UIBezierPath(roundedRect: bounds.insetBy(dx: 2.5, dy: 2.5), cornerRadius: max(1, radius - 2.5)).cgPath
-        innerRim.frame = bounds
-        innerRim.path = UIBezierPath(roundedRect: bounds.insetBy(dx: 5, dy: 5), cornerRadius: max(1, radius - 5)).cgPath
+        rim.path = UIBezierPath(roundedRect: bounds.insetBy(dx: 1.5, dy: 1.5),
+                                cornerRadius: max(1, layer.cornerRadius - 1.5)).cgPath
     }
 }
 
@@ -1491,6 +1478,22 @@ private final class WeatherSceneView: UIView {
                 controlPoint1: CGPoint(x: box.maxX + box.width * 0.03, y: box.maxY - box.height * 0.03),
                 controlPoint2: CGPoint(x: box.maxX - box.width * 0.02, y: box.maxY))
             cloud.close()
+            // Стеклянное полупрозрачное тело облака без фоновой плашки.
+            if let context = UIGraphicsGetCurrentContext() {
+                context.saveGState()
+                context.addPath(cloud.cgPath)
+                context.clip()
+                let cloudStops = [
+                    (thunder ? UIColor(red: 1, green: 0.30, blue: 0.62, alpha: 0.34) : UIColor(red: 0.52, green: 0.78, blue: 1, alpha: 0.34)).cgColor,
+                    UIColor(red: 0.20, green: 0.48, blue: 0.92, alpha: 0.12).cgColor,
+                    UIColor.clear.cgColor
+                ] as CFArray
+                if let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: cloudStops, locations: [0, 0.58, 1]) {
+                    context.drawLinearGradient(gradient, start: CGPoint(x: box.midX, y: box.minY),
+                                               end: CGPoint(x: box.midX, y: box.maxY), options: [])
+                }
+                context.restoreGState()
+            }
             neon(cloud, color: thunder ? UIColor(red: 1, green: 0.48, blue: 0.75, alpha: 1) : cloudColor,
                  width: 2.7 * scale)
         }
@@ -1613,18 +1616,7 @@ private final class TemperatureHistoryChart: UIView {
         }
         context.strokePath()
 
-        let thresholdY = y(20)
-        context.saveGState()
-        context.setLineDash(phase: 0, lengths: [3, 3])
-        context.setStrokeColor(UIColor(red: 1, green: 0.52, blue: 0.38, alpha: 0.48).cgColor)
-        context.move(to: CGPoint(x: plot.minX, y: thresholdY))
-        context.addLine(to: CGPoint(x: plot.maxX, y: thresholdY))
-        context.strokePath()
-        context.restoreGState()
-        ("20°" as NSString).draw(at: CGPoint(x: bounds.minX, y: thresholdY - 5),
-            withAttributes: [.font: UIFont.systemFont(ofSize: 7, weight: .medium),
-                             .foregroundColor: UIColor(red: 1, green: 0.55, blue: 0.42, alpha: 0.9)])
-
+        // Минималистичная сетка без пунктирной линии-порога.
         guard samples.count >= 1 else {
             ("Собираем почасовые показания…" as NSString).draw(at: CGPoint(x: plot.minX + 4, y: plot.midY - 5),
                 withAttributes: [.font: UIFont.systemFont(ofSize: 8),
@@ -1685,18 +1677,16 @@ private final class TemperatureHistoryChart: UIView {
             UIColor(red: 0.42, green: 0.91, blue: 1, alpha: 1).setStroke()
             line.stroke()
         }
-        for sample in samples {
-            let point = CGPoint(x: x(sample.0), y: y(sample.1))
-            let color = sample.1 < 20
-                ? UIColor(red: 0.20, green: 0.70, blue: 1, alpha: 1)
-                : UIColor(red: 1, green: 0.34, blue: 0.30, alpha: 1)
+        if let latest = samples.last {
+            let point = CGPoint(x: x(latest.0), y: y(latest.1))
+            let color = UIColor(red: 0.40, green: 0.90, blue: 1, alpha: 1)
             context.saveGState()
-            context.setShadow(offset: .zero, blur: 6, color: color.cgColor)
-            let halo = UIBezierPath(ovalIn: CGRect(x: point.x - 3.2, y: point.y - 3.2, width: 6.4, height: 6.4))
-            color.withAlphaComponent(0.55).setFill()
+            context.setShadow(offset: .zero, blur: 9, color: color.cgColor)
+            let halo = UIBezierPath(ovalIn: CGRect(x: point.x - 4, y: point.y - 4, width: 8, height: 8))
+            color.withAlphaComponent(0.36).setFill()
             halo.fill()
             context.restoreGState()
-            let dot = UIBezierPath(ovalIn: CGRect(x: point.x - 1.8, y: point.y - 1.8, width: 3.6, height: 3.6))
+            let dot = UIBezierPath(ovalIn: CGRect(x: point.x - 2, y: point.y - 2, width: 4, height: 4))
             UIColor.white.setFill()
             dot.fill()
         }
@@ -1712,7 +1702,6 @@ private final class TemperatureHistoryChart: UIView {
 
 private final class NeonDeviceIconView: UIView {
     private let symbol: String
-    private let rim = CAShapeLayer()
 
     init(symbol: String) {
         self.symbol = symbol
@@ -1723,42 +1712,23 @@ private final class NeonDeviceIconView: UIView {
         layer.shadowOpacity = 0.72
         layer.shadowRadius = 12
         layer.shadowOffset = .zero
-        rim.fillColor = UIColor.clear.cgColor
-        rim.strokeColor = UIColor(red: 0.44, green: 0.90, blue: 1, alpha: 0.62).cgColor
-        rim.lineWidth = 1
-        layer.addSublayer(rim)
     }
 
     required init?(coder: NSCoder) { return nil }
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        rim.frame = bounds
-        rim.path = UIBezierPath(ovalIn: bounds.insetBy(dx: 1.5, dy: 1.5)).cgPath
     }
 
     override func draw(_ rect: CGRect) {
         guard let ctx = UIGraphicsGetCurrentContext() else { return }
-        let circle = UIBezierPath(ovalIn: rect.insetBy(dx: 2, dy: 2))
-        let colors = [
-            UIColor(red: 0.08, green: 0.46, blue: 0.76, alpha: 0.72).cgColor,
-            UIColor(red: 0.015, green: 0.10, blue: 0.25, alpha: 0.96).cgColor
-        ] as CFArray
-        if let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: [0, 1]) {
-            ctx.saveGState()
-            ctx.addPath(circle.cgPath)
-            ctx.clip()
-            ctx.drawLinearGradient(gradient, start: CGPoint(x: rect.minX, y: rect.minY),
-                                   end: CGPoint(x: rect.maxX, y: rect.maxY), options: [])
-            ctx.restoreGState()
-        }
         let p = UIBezierPath()
         p.lineWidth = 2.5
         p.lineCapStyle = .round
         p.lineJoinStyle = .round
         let cx = rect.midX
         let cy = rect.midY
-        let blue = tintColor
+        let blue = UIColor(red: 0.48, green: 0.91, blue: 1, alpha: 1)
         ctx.saveGState()
         ctx.setShadow(offset: .zero, blur: 7, color: UIColor(red: 0.08, green: 0.72, blue: 1, alpha: 0.95).cgColor)
         blue.setStroke()
@@ -1824,13 +1794,5 @@ private final class NeonDeviceIconView: UIView {
         }
         p.stroke()
         ctx.restoreGState()
-        let shine = UIBezierPath()
-        shine.move(to: CGPoint(x: rect.minX + 12, y: rect.minY + 9))
-        shine.addCurve(to: CGPoint(x: rect.maxX - 10, y: rect.minY + 7),
-                       controlPoint1: CGPoint(x: rect.midX - 6, y: rect.minY + 2),
-                       controlPoint2: CGPoint(x: rect.midX + 8, y: rect.minY + 2))
-        UIColor(white: 1, alpha: 0.30).setStroke()
-        shine.lineWidth = 1.2
-        shine.stroke()
     }
 }
