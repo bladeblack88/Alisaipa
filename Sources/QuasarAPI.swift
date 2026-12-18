@@ -464,7 +464,9 @@ final class QuasarAPI {
         var req = URLRequest(url: requestURL)
         req.httpMethod = method
         req.httpBody = body
-        req.timeoutInterval = 20
+        // Команды устройствам не держим на сетевом тайм-ауте QR/служебных запросов:
+        // при зависшем Quasar быстрее переключаемся на резервный официальный API.
+        req.timeoutInterval = url.contains("/actions") ? 8 : 20
         req.httpShouldHandleCookies = true
         req.setValue("Mozilla/5.0 (iPad; CPU OS 12_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/12.0 Mobile/15E148 Safari/604.1", forHTTPHeaderField: "User-Agent")
         req.setValue("application/json, text/plain, */*", forHTTPHeaderField: "Accept")
