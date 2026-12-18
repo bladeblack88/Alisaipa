@@ -1,4 +1,5 @@
 import UIKit
+import Darwin
 
 final class ViewController: UIViewController, UIGestureRecognizerDelegate {
     private let sections: [(String, String, String)] = [
@@ -31,6 +32,7 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
     private var isEditingDevices = false
     private var qrButton: UIButton!
     private var editButton: UIButton!
+    private var lockButton: UIButton!
     private var cameraButton: UIButton!
     private var securityButton: UIButton!
     private var isArmingSecurity = false
@@ -203,8 +205,26 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         editButton.heightAnchor.constraint(equalToConstant: 42).isActive = true
         editButton.addTarget(self, action: #selector(editButtonTapped), for: .touchUpInside)
 
+        lockButton = UIButton(type: .custom)
+        lockButton.setTitle("⏻", for: .normal)
+        lockButton.setTitleColor(UIColor(red: 0.25, green: 0.82, blue: 1, alpha: 1), for: .normal)
+        lockButton.titleLabel?.font = UIFont.systemFont(ofSize: 20, weight: .bold)
+        lockButton.backgroundColor = UIColor(red: 0.012, green: 0.075, blue: 0.16, alpha: 1)
+        lockButton.layer.cornerRadius = 12
+        lockButton.layer.borderWidth = 1.2
+        lockButton.layer.borderColor = UIColor(red: 0.12, green: 0.72, blue: 1, alpha: 0.95).cgColor
+        lockButton.layer.shadowColor = UIColor(red: 0.08, green: 0.58, blue: 1, alpha: 1).cgColor
+        lockButton.layer.shadowOpacity = 0.85
+        lockButton.layer.shadowRadius = 9
+        lockButton.layer.shadowOffset = .zero
+        lockButton.translatesAutoresizingMaskIntoConstraints = false
+        lockButton.widthAnchor.constraint(equalToConstant: 42).isActive = true
+        lockButton.heightAnchor.constraint(equalToConstant: 42).isActive = true
+        lockButton.addTarget(self, action: #selector(lockAndCloseTapped), for: .touchUpInside)
+        lockButton.accessibilityLabel = "Заблокировать планшет и закрыть приложение"
+
         let sectionSpacer = UIView()
-        let sectionBar = UIStackView(arrangedSubviews: [sectionSpacer, editButton])
+        let sectionBar = UIStackView(arrangedSubviews: [lockButton, sectionSpacer, editButton])
         sectionBar.axis = .horizontal
         sectionBar.alignment = .center
         sectionBar.distribution = .equalSpacing
@@ -956,7 +976,7 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         ])
         button.accessibilityIdentifier = device.id
         button.accessibilityLabel = displayName(for: device)
-        button.addTarget(self, action: #selector(deviceButtonTapped(_:)), for: .touchUpInside)
+        button.addTarget(self, action: #selector(deviceButtonTapped(_:)), for: .touchDown)
         button.alpha = hiddenDeviceIDs.contains(device.id) ? 0.58 : 1.0
 
         let badge = UIButton(type: .custom)
@@ -994,6 +1014,40 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         button.addGestureRecognizer(holdToDrag)
         if isEditingDevices { startJiggle(button) }
         return button
+    }
+
+    @objc private func lockAndCloseTapped() {
+        let alert = UIAlertController(title: "Заблокировать планшет?",
+                                      message: "MY HOME закроется, а экран iPad будет заблокирован.",
+                                      preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "Отмена", style: .cancel))
+        alert.addAction(UIAlertAction(title: "Заблокировать", style: .destructive) { [weak self] _ in
+            self?.performSystemLockAndExit()
+        })
+        present(alert, animated: true)
+    }
+
+    private func performSystemLockAndExit() {
+        guard let framework = dlopen("/System/Library/PrivateFrameworks/SpringBoardServices.framework/SpringBoardServices", RTLD_NOW),
+              let portSymbol = dlsym(framework, "SBSSpringBoardServerPort"),
+              let lockSymbol = dlsym(framework, "SBSLockDevice") else {
+            showMessage(title: "Блокировка недоступна",
+                        message: "На этой прошивке не найден системный интерфейс блокировки. Приложение не будет закрыто.")
+            return
+        }
+        typealias ServerPortFunction = @convention(c) () -> mach_port_t
+        typealias LockDeviceFunction = @convention(c) (mach_port_t) -> Int32
+        let serverPort = unsafeBitCast(portSymbol, to: ServerPortFunction.self)()
+        let result = unsafeBitCast(lockSymbol, to: LockDeviceFunction.self)(serverPort)
+        dlclose(framework)
+        guard result == 0 else {
+            showMessage(title: "Не удалось заблокировать iPad",
+                        message: "Системная команда блокировки вернула ошибку. Приложение оставлено открытым.")
+            return
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+            Darwin.exit(0)
+        }
     }
 
     @objc private func editButtonTapped() {
@@ -1399,190 +1453,49 @@ private final class WeatherSceneView: UIView {
 
     override func draw(_ rect: CGRect) {
         let text = condition.lowercased()
-        let clear = text.contains("ясно")
-        let partly = text.contains("малооблач")
-        let rain = text.contains("дожд") || text.contains("лив") || text.contains("морос")
-        let thunder = text.contains("гроза")
-        let snow = text.contains("снег")
-        let fog = text.contains("туман")
-        let sunColor = UIColor(red: 1.0, green: 0.83, blue: 0.43, alpha: 1)
-        let cloudColor = UIColor(red: 0.70, green: 0.62, blue: 1.0, alpha: 1)
-        let rainColor = UIColor(red: 0.35, green: 0.83, blue: 1.0, alpha: 1)
-        let snowColor = UIColor(red: 0.65, green: 0.83, blue: 1.0, alpha: 1)
-        let windColor = UIColor(red: 0.38, green: 0.82, blue: 1.0, alpha: 1)
-
-        func neon(_ path: UIBezierPath, color: UIColor, width: CGFloat = 2.5) {
-            guard let context = UIGraphicsGetCurrentContext() else { return }
-            path.lineCapStyle = .round
-            path.lineJoinStyle = .round
-            context.saveGState()
-            context.setLineCap(.round)
-            context.setLineJoin(.round)
-            context.setStrokeColor(color.withAlphaComponent(0.34).cgColor)
-            context.setLineWidth(width * 3.8)
-            context.setShadow(offset: .zero, blur: 11, color: color.withAlphaComponent(0.95).cgColor)
-            context.addPath(path.cgPath)
-            context.strokePath()
-            context.setShadow(offset: .zero, blur: 4, color: color.withAlphaComponent(0.9).cgColor)
-            context.setStrokeColor(color.cgColor)
-            context.setLineWidth(width)
-            context.addPath(path.cgPath)
-            context.strokePath()
-            context.setShadow(offset: .zero, blur: 1.5, color: UIColor.white.withAlphaComponent(0.9).cgColor)
-            context.setStrokeColor(UIColor(white: 1, alpha: 0.78).cgColor)
-            context.setLineWidth(max(0.8, width * 0.34))
-            context.addPath(path.cgPath)
-            context.strokePath()
-            context.restoreGState()
+        let symbol: String
+        if text.contains("гроза") || text.contains("гроз") {
+            symbol = "⛈️"
+        } else if text.contains("снег") || text.contains("метел") || text.contains("снеж") {
+            symbol = "🌨️"
+        } else if text.contains("дожд") || text.contains("лив") || text.contains("морос") ||
+                    text.contains("осад") || text.contains("мокрый снег") {
+            symbol = "🌧️"
+        } else if text.contains("туман") || text.contains("дымка") {
+            symbol = "🌫️"
+        } else if text.contains("ветер") || text.contains("ветр") {
+            symbol = "🌬️"
+        } else if text.contains("перемен") || text.contains("прояснен") || text.contains("малооблач") {
+            symbol = "⛅️"
+        } else if text.contains("ясно") || text.contains("солнеч") {
+            symbol = "☀️"
+        } else if text.contains("облач") || text.contains("пасмур") {
+            symbol = "☁️"
+        } else {
+            symbol = "🌤️"
         }
 
-        let scale = min(rect.width / 120.0, rect.height / 112.0)
-        let cx = rect.midX
-        let top = rect.minY + rect.height * 0.08
-        let sun = CGPoint(x: cx + rect.width * 0.19, y: top + rect.height * 0.23)
-        if clear || partly {
-            let r = 14 * scale
-            let circle = UIBezierPath(ovalIn: CGRect(x: sun.x-r, y: sun.y-r, width: r*2, height: r*2))
-            neon(circle, color: sunColor, width: 2.6 * scale)
-            let rays = UIBezierPath()
-            for i in 0..<12 {
-                let a = CGFloat(i) * .pi / 6
-                let inner = r + 7 * scale
-                let outer = r + (13 + (i % 2 == 0 ? 2 : 0)) * scale
-                rays.move(to: CGPoint(x: sun.x + cos(a)*inner, y: sun.y + sin(a)*inner))
-                rays.addLine(to: CGPoint(x: sun.x + cos(a)*outer, y: sun.y + sin(a)*outer))
-            }
-            neon(rays, color: sunColor, width: 2.2 * scale)
-        }
-
-        if !clear {
-            let box = CGRect(x: rect.minX + rect.width * (partly ? 0.16 : 0.08),
-                             y: rect.minY + rect.height * (partly ? 0.37 : 0.25),
-                             width: rect.width * (partly ? 0.76 : 0.84),
-                             height: rect.height * 0.43)
-            let cloud = UIBezierPath()
-            cloud.move(to: CGPoint(x: box.minX + box.width * 0.16, y: box.maxY))
-            cloud.addCurve(to: CGPoint(x: box.minX + box.width * 0.19, y: box.minY + box.height * 0.48),
-                controlPoint1: CGPoint(x: box.minX - box.width * 0.01, y: box.minY + box.height * 0.82),
-                controlPoint2: CGPoint(x: box.minX + box.width * 0.02, y: box.minY + box.height * 0.50))
-            cloud.addCurve(to: CGPoint(x: box.minX + box.width * 0.43, y: box.minY + box.height * 0.30),
-                controlPoint1: CGPoint(x: box.minX + box.width * 0.20, y: box.minY + box.height * 0.08),
-                controlPoint2: CGPoint(x: box.minX + box.width * 0.32, y: box.minY - box.height * 0.02))
-            cloud.addCurve(to: CGPoint(x: box.minX + box.width * 0.69, y: box.minY + box.height * 0.40),
-                controlPoint1: CGPoint(x: box.minX + box.width * 0.54, y: box.minY + box.height * 0.02),
-                controlPoint2: CGPoint(x: box.minX + box.width * 0.67, y: box.minY + box.height * 0.11))
-            cloud.addCurve(to: CGPoint(x: box.minX + box.width * 0.91, y: box.minY + box.height * 0.66),
-                controlPoint1: CGPoint(x: box.minX + box.width * 0.86, y: box.minY + box.height * 0.39),
-                controlPoint2: CGPoint(x: box.maxX + box.width * 0.04, y: box.minY + box.height * 0.48))
-            cloud.addCurve(to: CGPoint(x: box.minX + box.width * 0.83, y: box.maxY),
-                controlPoint1: CGPoint(x: box.maxX + box.width * 0.03, y: box.maxY - box.height * 0.03),
-                controlPoint2: CGPoint(x: box.maxX - box.width * 0.02, y: box.maxY))
-            cloud.close()
-            // Стеклянное полупрозрачное тело облака без фоновой плашки.
-            if let context = UIGraphicsGetCurrentContext() {
-                context.saveGState()
-                context.addPath(cloud.cgPath)
-                context.clip()
-                let cloudStops = [
-                    (thunder ? UIColor(red: 1, green: 0.30, blue: 0.62, alpha: 0.34) : UIColor(red: 0.52, green: 0.78, blue: 1, alpha: 0.34)).cgColor,
-                    UIColor(red: 0.20, green: 0.48, blue: 0.92, alpha: 0.12).cgColor,
-                    UIColor.clear.cgColor
-                ] as CFArray
-                if let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: cloudStops, locations: [0, 0.58, 1]) {
-                    context.drawLinearGradient(gradient, start: CGPoint(x: box.midX, y: box.minY),
-                                               end: CGPoint(x: box.midX, y: box.maxY), options: [])
-                }
-                context.restoreGState()
-            }
-            neon(cloud, color: thunder ? UIColor(red: 1, green: 0.48, blue: 0.75, alpha: 1) : cloudColor,
-                 width: 2.7 * scale)
-        }
-
-        if rain || thunder {
-            let drops = UIBezierPath()
-            for i in 0..<4 {
-                let x = rect.minX + rect.width * (0.30 + CGFloat(i) * 0.14)
-                let y = rect.minY + rect.height * (0.76 + CGFloat(i % 2) * 0.045)
-                let drop = UIBezierPath()
-                drop.move(to: CGPoint(x: x, y: y))
-                drop.addCurve(to: CGPoint(x: x - 3.5*scale, y: y + 10*scale),
-                    controlPoint1: CGPoint(x: x - 2*scale, y: y + 3*scale),
-                    controlPoint2: CGPoint(x: x - 4*scale, y: y + 7*scale))
-                drop.addCurve(to: CGPoint(x: x + 3.5*scale, y: y + 10*scale),
-                    controlPoint1: CGPoint(x: x + 4*scale, y: y + 7*scale),
-                    controlPoint2: CGPoint(x: x + 2*scale, y: y + 3*scale))
-                drop.close()
-                drops.append(drop)
-            }
-            neon(drops, color: rainColor, width: 2.2 * scale)
-        }
-
-        if snow {
-            let flakes = UIBezierPath()
-            for i in 0..<3 {
-                let p = CGPoint(x: rect.minX + rect.width * (0.32 + CGFloat(i)*0.18),
-                                y: rect.minY + rect.height * (0.81 + CGFloat(i % 2)*0.045))
-                let radius = 7 * scale
-                for arm in 0..<3 {
-                    let a = CGFloat(arm) * .pi / 3
-                    let dx = cos(a) * radius
-                    let dy = sin(a) * radius
-                    flakes.move(to: CGPoint(x:p.x-dx,y:p.y-dy))
-                    flakes.addLine(to: CGPoint(x:p.x+dx,y:p.y+dy))
-                    for sign: CGFloat in [-1, 1] {
-                        let tip = CGPoint(x:p.x+dx*sign,y:p.y+dy*sign)
-                        let branch = 3.2 * scale
-                        let base = CGPoint(x:tip.x-dx/radius*branch,y:tip.y-dy/radius*branch)
-                        for side: CGFloat in [-1, 1] {
-                            let angle = a + side * .pi / 3
-                            flakes.move(to: base)
-                            flakes.addLine(to: CGPoint(x:base.x + cos(angle)*branch,
-                                                       y:base.y + sin(angle)*branch))
-                        }
-                    }
-                }
-            }
-            neon(flakes, color: snowColor, width: 1.9 * scale)
-        }
-
-        if thunder {
-            let bolt = UIBezierPath()
-            bolt.move(to: CGPoint(x:cx + 4*scale,y:rect.height*0.68))
-            bolt.addLine(to: CGPoint(x:cx - 6*scale,y:rect.height*0.84))
-            bolt.addLine(to: CGPoint(x:cx + 1*scale,y:rect.height*0.84))
-            bolt.addLine(to: CGPoint(x:cx - 5*scale,y:rect.height*0.98))
-            neon(bolt, color: sunColor, width: 2.7 * scale)
-        }
-
-        if fog {
-            let mist = UIBezierPath()
-            for i in 0..<3 {
-                let y = rect.minY + rect.height * (0.73 + CGFloat(i)*0.075)
-                mist.move(to: CGPoint(x:rect.minX+rect.width*0.16,y:y))
-                mist.addCurve(to: CGPoint(x:rect.maxX-rect.width*0.13,y:y-2*scale),
-                    controlPoint1: CGPoint(x:rect.midX-rect.width*0.18,y:y-8*scale),
-                    controlPoint2: CGPoint(x:rect.midX+rect.width*0.18,y:y+7*scale))
-            }
-            neon(mist, color: windColor, width: 2.0 * scale)
-        }
+        let fontSize = min(rect.height * 0.88, rect.width * 0.92)
+        let attributes: [NSAttributedString.Key: Any] = [
+            .font: UIFont.systemFont(ofSize: fontSize),
+            .baselineOffset: 0
+        ]
+        let size = (symbol as NSString).size(withAttributes: attributes)
+        let drawingRect = CGRect(x: rect.midX - size.width / 2,
+                                 y: rect.midY - size.height / 2,
+                                 width: size.width, height: size.height)
+        (symbol as NSString).draw(in: drawingRect, withAttributes: attributes)
     }
 
     private func animateScene() {
         layer.removeAnimation(forKey: "myhome.weather.float")
         let float = CABasicAnimation(keyPath: "transform.translation.y")
-        float.fromValue = -2
-        float.toValue = 2
-        float.duration = (condition.contains("дожд") || condition.contains("лив")) ? 2.0 : 3.4
+        float.fromValue = -1.5
+        float.toValue = 1.5
+        float.duration = 3.8
         float.autoreverses = true
         float.repeatCount = .infinity
         layer.add(float, forKey: "myhome.weather.float")
-        let glow = CABasicAnimation(keyPath: "shadowOpacity")
-        glow.fromValue = 0.32
-        glow.toValue = 0.68
-        glow.duration = 2.8
-        glow.autoreverses = true
-        glow.repeatCount = .infinity
-        layer.add(glow, forKey: "myhome.weather.glow")
     }
 }
 
@@ -1651,11 +1564,11 @@ private final class TemperatureHistoryChart: UIView {
             context.addPath(area.cgPath)
             context.clip()
             let fillColors = [
-                UIColor(red: 0.12, green: 0.76, blue: 1, alpha: 0.34).cgColor,
-                UIColor(red: 0.04, green: 0.40, blue: 0.95, alpha: 0.13).cgColor,
-                UIColor(red: 0.02, green: 0.18, blue: 0.55, alpha: 0).cgColor
+                UIColor(red: 0.20, green: 0.94, blue: 1, alpha: 0.48).cgColor,
+                UIColor(red: 0.06, green: 0.62, blue: 1, alpha: 0.28).cgColor,
+                UIColor(red: 0.025, green: 0.28, blue: 0.78, alpha: 0.015).cgColor
             ] as CFArray
-            if let fill = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: fillColors, locations: [0, 0.62, 1]) {
+            if let fill = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: fillColors, locations: [0, 0.48, 1]) {
                 context.drawLinearGradient(fill, start: CGPoint(x: 0, y: plot.minY),
                     end: CGPoint(x: 0, y: plot.maxY), options: [])
             }
@@ -1665,16 +1578,16 @@ private final class TemperatureHistoryChart: UIView {
             context.addPath(line.cgPath)
             context.setLineCap(.round)
             context.setLineJoin(.round)
-            context.setLineWidth(6)
-            context.setStrokeColor(UIColor(red: 0.06, green: 0.70, blue: 1, alpha: 0.42).cgColor)
-            context.setShadow(offset: .zero, blur: 10, color: UIColor(red: 0.04, green: 0.62, blue: 1, alpha: 0.95).cgColor)
+            context.setLineWidth(9)
+            context.setStrokeColor(UIColor(red: 0.08, green: 0.82, blue: 1, alpha: 0.50).cgColor)
+            context.setShadow(offset: .zero, blur: 13, color: UIColor(red: 0.04, green: 0.68, blue: 1, alpha: 1).cgColor)
             context.strokePath()
             context.restoreGState()
 
             line.lineCapStyle = .round
             line.lineJoinStyle = .round
-            line.lineWidth = 2.4
-            UIColor(red: 0.42, green: 0.91, blue: 1, alpha: 1).setStroke()
+            line.lineWidth = 3.2
+            UIColor(red: 0.62, green: 0.97, blue: 1, alpha: 1).setStroke()
             line.stroke()
         }
         if let latest = samples.last {
@@ -1686,9 +1599,11 @@ private final class TemperatureHistoryChart: UIView {
             color.withAlphaComponent(0.36).setFill()
             halo.fill()
             context.restoreGState()
-            let dot = UIBezierPath(ovalIn: CGRect(x: point.x - 2, y: point.y - 2, width: 4, height: 4))
+            let dot = UIBezierPath(ovalIn: CGRect(x: point.x - 3, y: point.y - 3, width: 6, height: 6))
             UIColor.white.setFill()
             dot.fill()
+            let valueText = String(format: "%.1f°", latest.1)
+            (valueText as NSString).draw(at: CGPoint(x: max(plot.minX, min(plot.maxX - 28, point.x - 12)), y: max(plot.minY, point.y - 17)), withAttributes: [.font: UIFont.systemFont(ofSize: 8, weight: .bold), .foregroundColor: UIColor(red: 0.78, green: 0.96, blue: 1, alpha: 1)])
         }
         ("24 ч назад" as NSString).draw(at: CGPoint(x: plot.minX, y: plot.maxY + 4),
             withAttributes: [.font: UIFont.systemFont(ofSize: 7),
