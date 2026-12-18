@@ -1258,8 +1258,12 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
             return
         }
         guard device.supportsOnOff else { return }
+        let feedback = UIImpactFeedbackGenerator(style: .light)
+        feedback.prepare()
+        feedback.impactOccurred()
 
-        // Сразу отправляем противоположную команду; состояние плитки нигде не отображается.
+        // Команда запускается на touchDown, без ожидания отпускания кнопки.
+        // Состояние плитки нигде не отображается.
         let target = !(localDevicePowerStates[device.id] ?? device.isOn ?? false)
         localDevicePowerStates[device.id] = target
         sendQueuedDeviceCommand(device, target: target)
