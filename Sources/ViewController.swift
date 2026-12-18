@@ -114,7 +114,7 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
 
     private func buildInterface() {
         startupCheckpoint("buildInterface: начало")
-        view.backgroundColor = UIColor(red: 0.035, green: 0.047, blue: 0.09, alpha: 1)
+        view.backgroundColor = UIColor(red: 0.008, green: 0.018, blue: 0.055, alpha: 1)
         let root = UIStackView()
         root.axis = .vertical
         root.spacing = 12
@@ -143,13 +143,13 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
 
         editButton = UIButton(type: .custom)
         editButton.setTitle("✎", for: .normal)
-        editButton.setTitleColor(UIColor(red: 0.35, green: 1, blue: 0.88, alpha: 1), for: .normal)
+        editButton.setTitleColor(UIColor(red: 0.25, green: 0.82, blue: 1, alpha: 1), for: .normal)
         editButton.titleLabel?.font = UIFont.systemFont(ofSize: 18, weight: .bold)
-        editButton.backgroundColor = UIColor(red: 0.025, green: 0.18, blue: 0.17, alpha: 1)
+        editButton.backgroundColor = UIColor(red: 0.012, green: 0.075, blue: 0.16, alpha: 1)
         editButton.layer.cornerRadius = 8
         editButton.layer.borderWidth = 1.2
-        editButton.layer.borderColor = UIColor(red: 0.18, green: 1, blue: 0.82, alpha: 0.9).cgColor
-        editButton.layer.shadowColor = UIColor(red: 0.12, green: 1, blue: 0.82, alpha: 1).cgColor
+        editButton.layer.borderColor = UIColor(red: 0.12, green: 0.72, blue: 1, alpha: 0.95).cgColor
+        editButton.layer.shadowColor = UIColor(red: 0.08, green: 0.58, blue: 1, alpha: 1).cgColor
         editButton.layer.shadowOpacity = 0.85
         editButton.layer.shadowRadius = 9
         editButton.layer.shadowOffset = .zero
@@ -167,7 +167,9 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         startupCheckpoint("buildInterface: верхняя панель")
 
         deviceScrollView.translatesAutoresizingMaskIntoConstraints = false
-        deviceScrollView.backgroundColor = UIColor(white: 0.08, alpha: 1)
+        deviceScrollView.backgroundColor = UIColor(red: 0.012, green: 0.035, blue: 0.085, alpha: 1)
+        deviceScrollView.layer.borderWidth = 1
+        deviceScrollView.layer.borderColor = UIColor(red: 0.08, green: 0.55, blue: 1, alpha: 0.32).cgColor
         deviceScrollView.layer.cornerRadius = 14
         deviceScrollView.alwaysBounceHorizontal = false
         deviceScrollView.alwaysBounceVertical = true
@@ -191,11 +193,11 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
 
         startupCheckpoint("buildInterface: начало карточки климата")
         let climateCard = UIView()
-        climateCard.backgroundColor = UIColor(red: 0.025, green: 0.16, blue: 0.17, alpha: 1)
+        climateCard.backgroundColor = UIColor(red: 0.012, green: 0.055, blue: 0.13, alpha: 1)
         climateCard.layer.cornerRadius = 14
         climateCard.layer.borderWidth = 1.3
-        climateCard.layer.borderColor = UIColor(red: 0.12, green: 0.98, blue: 0.84, alpha: 0.7).cgColor
-        climateCard.layer.shadowColor = UIColor(red: 0.12, green: 0.98, blue: 0.84, alpha: 1).cgColor
+        climateCard.layer.borderColor = UIColor(red: 0.10, green: 0.68, blue: 1, alpha: 0.88).cgColor
+        climateCard.layer.shadowColor = UIColor(red: 0.08, green: 0.55, blue: 1, alpha: 1).cgColor
         climateCard.layer.shadowOpacity = 0.28
         climateCard.layer.shadowRadius = 8
         climateCard.layer.shadowOffset = .zero
@@ -209,7 +211,7 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         climateTemperatureLabel.text = "🌡  --°"
         climateHumidityLabel.text = "💧  --%"
         for label in [climateTemperatureLabel, climateHumidityLabel] {
-            label.textColor = UIColor(red: 0.35, green: 1, blue: 0.86, alpha: 1)
+            label.textColor = UIColor(red: 0.30, green: 0.82, blue: 1, alpha: 1)
             label.font = UIFont.systemFont(ofSize: 21, weight: .bold)
             label.textAlignment = .center
             label.adjustsFontSizeToFitWidth = true
@@ -219,13 +221,13 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         startupCheckpoint("buildInterface: стиль климата настроен")
         startupCheckpoint("buildInterface: перед созданием climateValues")
         cameraAudioButton.setTitle(cameraAudioEnabled ? "◖))" : "◖×", for: .normal)
-        cameraAudioButton.setTitleColor(UIColor(red: 0.35, green: 1, blue: 0.86, alpha: 1), for: .normal)
+        cameraAudioButton.setTitleColor(UIColor(red: 0.30, green: 0.82, blue: 1, alpha: 1), for: .normal)
         cameraAudioButton.titleLabel?.font = UIFont.systemFont(ofSize: 17, weight: .heavy)
-        cameraAudioButton.backgroundColor = UIColor(red: 0.025, green: 0.16, blue: 0.17, alpha: 1)
+        cameraAudioButton.backgroundColor = UIColor(red: 0.012, green: 0.055, blue: 0.13, alpha: 1)
         cameraAudioButton.layer.cornerRadius = 11
         cameraAudioButton.layer.borderWidth = 1.3
-        cameraAudioButton.layer.borderColor = UIColor(red: 0.12, green: 0.98, blue: 0.84, alpha: 0.8).cgColor
-        cameraAudioButton.layer.shadowColor = UIColor(red: 0.12, green: 0.98, blue: 0.84, alpha: 1).cgColor
+        cameraAudioButton.layer.borderColor = UIColor(red: 0.10, green: 0.68, blue: 1, alpha: 0.9).cgColor
+        cameraAudioButton.layer.shadowColor = UIColor(red: 0.08, green: 0.55, blue: 1, alpha: 1).cgColor
         cameraAudioButton.layer.shadowOpacity = 0.34
         cameraAudioButton.layer.shadowRadius = 8
         cameraAudioButton.layer.shadowOffset = .zero
@@ -264,11 +266,11 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         startupCheckpoint("buildInterface: начало карточки погоды")
         let weatherCard = UIView()
         startupCheckpoint("buildInterface: weatherCard создана")
-        weatherCard.backgroundColor = UIColor(red: 0.035, green: 0.12, blue: 0.20, alpha: 1)
+        weatherCard.backgroundColor = UIColor(red: 0.012, green: 0.045, blue: 0.11, alpha: 1)
         weatherCard.layer.cornerRadius = 16
         weatherCard.layer.borderWidth = 1.2
-        weatherCard.layer.borderColor = UIColor(red: 0.30, green: 0.66, blue: 1, alpha: 0.75).cgColor
-        weatherCard.layer.shadowColor = UIColor(red: 0.20, green: 0.55, blue: 1, alpha: 1).cgColor
+        weatherCard.layer.borderColor = UIColor(red: 0.12, green: 0.65, blue: 1, alpha: 0.88).cgColor
+        weatherCard.layer.shadowColor = UIColor(red: 0.08, green: 0.50, blue: 1, alpha: 1).cgColor
         weatherCard.layer.shadowOpacity = 0.20
         weatherCard.layer.shadowRadius = 10
         let weatherGlow = CABasicAnimation(keyPath: "shadowOpacity")
@@ -351,7 +353,7 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         startupCheckpoint("buildInterface: содержимое погоды создано")
         // Почасовой график температуры располагается сразу под карточкой датчика.
         temperatureChartView.translatesAutoresizingMaskIntoConstraints = false
-        temperatureChartView.backgroundColor = UIColor(red: 0.018, green: 0.045, blue: 0.095, alpha: 1)
+        temperatureChartView.backgroundColor = UIColor(red: 0.008, green: 0.025, blue: 0.075, alpha: 1)
         temperatureChartView.layer.cornerRadius = 13
         temperatureChartView.layer.borderWidth = 1.1
         temperatureChartView.layer.borderColor = UIColor(red: 0.18, green: 0.62, blue: 1, alpha: 0.72).cgColor
@@ -375,7 +377,7 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
 
         // Compact live camera tile, using the tested HLS + AVPlayer pipeline.
         cameraButton = UIButton(type: .custom)
-        cameraButton.backgroundColor = UIColor(red: 0.035, green: 0.12, blue: 0.20, alpha: 1)
+        cameraButton.backgroundColor = UIColor(red: 0.008, green: 0.035, blue: 0.09, alpha: 1)
         cameraButton.layer.cornerRadius = 13
         cameraButton.layer.borderWidth = 1.3
         cameraButton.layer.borderColor = UIColor(red: 0.20, green: 0.72, blue: 1, alpha: 0.8).cgColor
