@@ -1018,7 +1018,7 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
 
     @objc private func lockAndCloseTapped() {
         let alert = UIAlertController(title: "Заблокировать планшет?",
-                                      message: "MY HOME закроется, а экран iPad будет заблокирован.",
+                                      message: "iPad перейдёт на экран блокировки. После разблокировки MY HOME останется на месте.",
                                       preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: "Отмена", style: .cancel))
         alert.addAction(UIAlertAction(title: "Заблокировать", style: .destructive) { [weak self] _ in
@@ -1028,26 +1028,35 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
     }
 
     private func performSystemLockAndExit() {
-        guard let framework = dlopen("/System/Library/PrivateFrameworks/SpringBoardServices.framework/SpringBoardServices", RTLD_NOW),
-              let portSymbol = dlsym(framework, "SBSSpringBoardServerPort"),
-              let lockSymbol = dlsym(framework, "SBSLockDevice") else {
-            showMessage(title: "Блокировка недоступна",
-                        message: "На этой прошивке не найден системный интерфейс блокировки. Приложение не будет закрыто.")
-            return
+        // iOS 12 (jailbreak): SpringBoardServices exports SBLockDevice,
+        // not SBSLockDevice. The function returns void; do not interpret a
+        // made-up return value as success and never terminate this process.
+        if let framework = dlopen("/System/Library/PrivateFrameworks/SpringBoardServices.framework/SpringBoardServices", RTLD_NOW) {
+            defer { dlclose(framework) }
+            if let portSymbol = dlsym(framework, "SBSSpringBoardServerPort"),
+               let lockSymbol = dlsym(framework, "SBLockDevice") {
+                typealias ServerPortFunction = @convention(c) () -> mach_port_t
+                typealias LockDeviceFunction = @convention(c) (mach_port_t) -> Void
+                let serverPort = unsafeBitCast(portSymbol, to: ServerPortFunction.self)()
+                if serverPort != 0 {
+                    unsafeBitCast(lockSymbol, to: LockDeviceFunction.self)(serverPort)
+                    return
+                }
+            }
         }
-        typealias ServerPortFunction = @convention(c) () -> mach_port_t
-        typealias LockDeviceFunction = @convention(c) (mach_port_t) -> Int32
-        let serverPort = unsafeBitCast(portSymbol, to: ServerPortFunction.self)()
-        let result = unsafeBitCast(lockSymbol, to: LockDeviceFunction.self)(serverPort)
-        dlclose(framework)
-        guard result == 0 else {
-            showMessage(title: "Не удалось заблокировать iPad",
-                        message: "Системная команда блокировки вернула ошибку. Приложение оставлено открытым.")
-            return
+
+        // Compatibility fallback used by some older jailbreak environments.
+        if let framework = dlopen("/System/Library/PrivateFrameworks/GraphicsServices.framework/GraphicsServices", RTLD_NOW) {
+            defer { dlclose(framework) }
+            if let lockSymbol = dlsym(framework, "GSEventLockDevice") {
+                typealias LockDeviceFunction = @convention(c) () -> Void
+                unsafeBitCast(lockSymbol, to: LockDeviceFunction.self)()
+                return
+            }
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-            Darwin.exit(0)
-        }
+
+        showMessage(title: "Блокировка недоступна",
+                    message: "Не удалось найти системную команду блокировки для этой версии iOS. Приложение оставлено открытым.")
     }
 
     @objc private func editButtonTapped() {
