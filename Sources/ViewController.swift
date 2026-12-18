@@ -48,6 +48,10 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
     private let weatherHumidityLabel = UILabel()
     private var weatherRefreshTimer: Timer?
     private var pendingDeviceActions = Set<String>()
+    // Локальное состояние плиток: не ждём опроса устройств после каждого касания.
+    private var localDevicePowerStates: [String: Bool] = [:]
+    private var deviceCommandInFlight = Set<String>()
+    private var queuedDeviceTargets: [String: Bool] = [:]
     private var draggingDeviceID: String?
     private var dragStartLocation: CGPoint = .zero
     private var dragStartCenter: CGPoint = .zero
@@ -468,6 +472,7 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
             self.quasarConnected = true
             QuasarAPI.shared.prepareForActions()
             self.devices = devices
+            self.synchronizeLocalPowerStates(with: devices)
             self.synchronizeDeviceOrder()
             self.connectionOK = true
             self.statusLabel.text = "QUASAR: OK · УСТР. \(devices.count)"
@@ -493,6 +498,7 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
                     case .success(let devices):
                         QuasarAPI.shared.prepareForActions()
                         self.devices = devices
+                        self.synchronizeLocalPowerStates(with: devices)
                         self.synchronizeDeviceOrder()
                         self.connectionOK = true
                         self.statusLabel.text = "QUASAR: OK · УСТР. \(devices.count)"
@@ -522,6 +528,7 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
                 case .success(let home):
                     DiagnosticsLogger.shared.write("ЭКРАН: подключение успешно, устройств=\(home.devices.count), домов=\(home.households.count)")
                     self.devices = home.devices
+                    self.synchronizeLocalPowerStates(with: home.devices)
                     self.synchronizeDeviceOrder()
                     self.householdNames = home.households
                     self.scenarios = home.scenarios
@@ -869,7 +876,7 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         button.layer.borderWidth = 1.4
         button.clipsToBounds = false
 
-        let isOn = device.isOn == true
+        let isOn = displayedPowerState(for: device)
         let accent = isOn
             ? UIColor(red: 0.12, green: 0.98, blue: 0.84, alpha: 1)
             : UIColor(white: 0.62, alpha: 1)
@@ -921,9 +928,7 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         name.lineBreakMode = .byTruncatingTail
 
         let state = UILabel()
-        state.text = device.metrics.isEmpty
-            ? (device.isOn == true ? "● ВКЛЮЧЕНО" : (device.isOn == false ? "○ ВЫКЛЮЧЕНО" : (device.supportsOnOff ? "СОСТОЯНИЕ — ?" : "НЕТ ПЕРЕКЛЮЧАТЕЛЯ")))
-            : device.metrics.joined(separator: "  ·  ")
+        state.text = device.supportsOnOff ? "" : device.metrics.joined(separator: "  ·  ")
         state.textColor = isOn ? (device.metrics.isEmpty ? accent : UIColor(red: 0.30, green: 1.0, blue: 0.82, alpha: 1)) : UIColor(white: 0.58, alpha: 1)
         state.font = UIFont.systemFont(ofSize: 7, weight: .bold)
         state.textAlignment = .center
@@ -1100,10 +1105,8 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         }
         (button.viewWithTag(201) as? UILabel)?.textColor = accent
         let state = button.viewWithTag(202) as? UILabel
-        state?.text = device.metrics.isEmpty
-            ? (device.isOn == true ? "● ВКЛЮЧЕНО" : (device.isOn == false ? "○ ВЫКЛЮЧЕНО" : "СОСТОЯНИЕ — ?"))
-            : device.metrics.joined(separator: "  ·  ")
-        state?.textColor = isOn ? (device.metrics.isEmpty ? accent : UIColor(red: 0.30, green: 1.0, blue: 0.82, alpha: 1)) : UIColor(white: 0.58, alpha: 1)
+        state?.text = device.supportsOnOff ? "" : device.metrics.joined(separator: "  ·  ")
+        state?.textColor = UIColor(white: 0.58, alpha: 1)
     }
 
     @objc private func armSecurityTapped() {
@@ -1155,6 +1158,37 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         }
     }
 
+    private func synchronizeLocalPowerStates(with incoming: [YandexDevice]) {
+        for device in incoming where localDevicePowerStates[device.id] == nil {
+            localDevicePowerStates[device.id] = device.isOn ?? false
+        }
+    }
+
+    private func displayedPowerState(for device: YandexDevice) -> Bool {
+        return localDevicePowerStates[device.id] ?? device.isOn ?? false
+    }
+
+    private func sendQueuedDeviceCommand(_ device: YandexDevice, target: Bool) {
+        guard !deviceCommandInFlight.contains(device.id) else {
+            queuedDeviceTargets[device.id] = target
+            return
+        }
+        deviceCommandInFlight.insert(device.id)
+        setDevicePower(device: device, on: target) { [weak self] result in
+            DispatchQueue.main.async {
+                guard let self = self else { return }
+                if let nextTarget = self.queuedDeviceTargets.removeValue(forKey: device.id) {
+                    self.sendQueuedDeviceCommand(device, target: nextTarget)
+                    return
+                }
+                self.deviceCommandInFlight.remove(device.id)
+                if case .failure(let error) = result {
+                    DiagnosticsLogger.shared.write("КОМАНДА УСТРОЙСТВУ \(device.name): \(error.localizedDescription)")
+                }
+            }
+        }
+    }
+
     private func setDevicePower(device: YandexDevice, on: Bool,
                                 completion: @escaping (Result<Void, Error>) -> Void) {
         // Основной путь — официальный Yandex Smart Home API.
@@ -1192,48 +1226,18 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
             renameDevice(device)
             return
         }
-        guard device.supportsOnOff, !pendingDeviceActions.contains(device.id) else { return }
+        guard device.supportsOnOff else { return }
 
-        // Мгновенно показываем ожидаемое состояние, не дожидаясь сети.
-        let target = device.isOn != true
-        pendingDeviceActions.insert(device.id)
+        // Переключаем локальную индикацию мгновенно. Состояние с сервера не читаем
+        // и после команды не запускаем дополнительное обновление списка устройств.
+        let target = !(localDevicePowerStates[device.id] ?? device.isOn ?? false)
+        localDevicePowerStates[device.id] = target
         devices[sender.tag] = YandexDevice(id: device.id, name: device.name, type: device.type,
             itemType: device.itemType, isOn: target, supportsOnOff: device.supportsOnOff,
             metrics: device.metrics, isAvailable: device.isAvailable)
-        statusLabel.text = target ? "ОТПРАВЛЯЕТСЯ: ВКЛЮЧЕНИЕ…" : "ОТПРАВЛЯЕТСЯ: ВЫКЛЮЧЕНИЕ…"
         updateDeviceButton(sender, device: devices[sender.tag])
         updateTiles()
-
-        setDevicePower(device: device, on: target) { [weak self] result in
-            DispatchQueue.main.async {
-                guard let self = self else { return }
-                self.pendingDeviceActions.remove(device.id)
-                switch result {
-                case .success:
-                    self.statusLabel.text = target ? "КОМАНДА ПРИНЯТА: ВКЛ" : "КОМАНДА ПРИНЯТА: ВЫКЛ"
-                    // Быстро сверяем фактическое состояние после подтверждения команды.
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
-                        self?.refreshDevices()
-                    }
-                case .failure(let error):
-                    if let index = self.devices.firstIndex(where: { $0.id == device.id }) {
-                        let current = self.devices[index]
-                        self.devices[index] = YandexDevice(id: current.id, name: current.name, type: current.type,
-                            itemType: current.itemType, isOn: device.isOn, supportsOnOff: current.supportsOnOff,
-                            metrics: current.metrics, isAvailable: current.isAvailable)
-                    }
-                    if let button = self.deviceListStack.subviews
-                        .flatMap({ $0.subviews })
-                        .compactMap({ $0 as? UIButton })
-                        .first(where: { $0.accessibilityIdentifier == device.id }),
-                       let restored = self.devices.first(where: { $0.id == device.id }) {
-                        self.updateDeviceButton(button, device: restored)
-                    }
-                    self.updateTiles()
-                    self.showMessage(title: "Ошибка команды", message: error.localizedDescription)
-                }
-            }
-        }
+        sendQueuedDeviceCommand(device, target: target)
     }
 
     @objc private func sectionTapped(_ sender: UIButton) {
@@ -1253,8 +1257,7 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         }
         let sheet = UIAlertController(title: sections[index].1, message: "Выберите устройство", preferredStyle: .actionSheet)
         for device in items {
-            let state = device.isOn == true ? "Включено" : (device.isOn == false ? "Выключено" : "Состояние неизвестно")
-            let action = UIAlertAction(title: "\(device.name) — \(state)", style: .default) { [weak self] _ in
+            let action = UIAlertAction(title: device.name, style: .default) { [weak self] _ in
                 self?.showDeviceActions(device)
             }
             action.isEnabled = device.supportsOnOff
@@ -1309,7 +1312,7 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
     }
 
     private func showDeviceActions(_ device: YandexDevice) {
-        let target = !(device.isOn ?? false)
+        let target = !(localDevicePowerStates[device.id] ?? device.isOn ?? false)
         let title = target ? "Включить" : "Выключить"
         let alert = UIAlertController(title: device.name, message: "Отправить команду «\(title.lowercased())»?", preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: "Отмена", style: .cancel))
@@ -1318,9 +1321,9 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
                 DispatchQueue.main.async {
                     switch result {
                     case .success:
-                        self?.refreshDevices()
+                        break
                     case .failure(let error):
-                        self?.showMessage(title: "Ошибка команды", message: error.localizedDescription)
+                        DiagnosticsLogger.shared.write("КОМАНДА УСТРОЙСТВУ \(device.name): \(error.localizedDescription)")
                     }
                 }
             }
