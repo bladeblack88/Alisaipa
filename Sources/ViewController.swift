@@ -38,7 +38,7 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
     private var isArmingSecurity = false
     private var embeddedCameraController: IvideonHLSPlayerViewController?
     private var cameraAudioEnabled = true
-    private let cameraAudioButton = UIButton(type: .system)
+    private let cameraAudioButton = NeonDeviceButton(frame: .zero)
     private let climateTemperatureLabel = UILabel()
     private let climateHumidityLabel = UILabel()
     private let temperatureChartView = TemperatureHistoryChart()
@@ -448,7 +448,7 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         ])
 
 
-        securityButton = UIButton(type: .custom)
+        securityButton = NeonDeviceButton(frame: .zero)
         securityButton.setTitle("Охрана поставлена", for: .normal)
         securityButton.setTitleColor(.white, for: .normal)
         securityButton.titleLabel?.font = UIFont.systemFont(ofSize: 22, weight: .heavy)
@@ -651,31 +651,23 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
             let caption = button.viewWithTag(102) as? UILabel
             let icon = button.viewWithTag(101) as? UILabel
             if !connectionOK {
-                button.backgroundColor = UIColor(white: 0.20, alpha: 1)
-                icon?.textColor = .lightGray
                 caption?.text = "НЕТ СВЯЗИ"
-                caption?.textColor = UIColor(red: 1, green: 0.30, blue: 0.30, alpha: 1)
+                caption?.textColor = UIColor(red: 0.62, green: 0.75, blue: 0.88, alpha: 1)
             } else if items.isEmpty {
-                button.backgroundColor = UIColor(white: 0.20, alpha: 1)
-                icon?.textColor = .lightGray
                 caption?.text = "НЕТ УСТРОЙСТВ"
-                caption?.textColor = .lightGray
+                caption?.textColor = UIColor(red: 0.48, green: 0.65, blue: 0.79, alpha: 1)
             } else {
-                let on = items.contains { displayedPowerState(for: $0) }
-                let unknown = items.contains { $0.isOn == nil }
-                button.backgroundColor = on ? UIColor(red: 0.025, green: 0.15, blue: 0.29, alpha: 1) : UIColor(red: 0.025, green: 0.055, blue: 0.105, alpha: 1)
-                button.layer.borderColor = UIColor(red: 0.18, green: 0.62, blue: 1, alpha: on ? 0.88 : 0.38).cgColor
-                button.layer.shadowColor = UIColor(red: 0.08, green: 0.46, blue: 1, alpha: 1).cgColor
-                button.layer.shadowOpacity = on ? 0.42 : 0.12
-                button.layer.shadowRadius = on ? 12 : 5
-                icon?.textColor = on ? UIColor(red: 0.28, green: 0.76, blue: 1, alpha: 1) : UIColor(red: 0.55, green: 0.68, blue: 0.82, alpha: 1)
-                caption?.text = unknown ? "\(items.count) УСТР. · ЧАСТИЧНО" : "\(items.count) УСТР. · \(on ? "ЕСТЬ АКТИВНЫЕ" : "ВЫКЛЮЧЕНО")"
-                caption?.textColor = unknown ? UIColor(red: 1, green: 0.65, blue: 0.20, alpha: 1) : (on ? UIColor(red: 0.48, green: 0.78, blue: 1, alpha: 1) : .lightGray)
+                caption?.text = "\(items.count) УСТР."
+                caption?.textColor = UIColor(red: 0.55, green: 0.82, blue: 1, alpha: 1)
             }
+            button.backgroundColor = UIColor(red: 0.018, green: 0.075, blue: 0.16, alpha: 1)
+            button.layer.borderColor = UIColor(red: 0.20, green: 0.72, blue: 1, alpha: 0.72).cgColor
+            button.layer.shadowColor = UIColor(red: 0.08, green: 0.46, blue: 1, alpha: 1).cgColor
+            button.layer.shadowOpacity = 0.24
+            button.layer.shadowRadius = 9
+            icon?.textColor = UIColor(red: 0.38, green: 0.82, blue: 1, alpha: 1)
         }
     }
-
-
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
