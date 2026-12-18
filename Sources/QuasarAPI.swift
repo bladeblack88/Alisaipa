@@ -64,9 +64,9 @@ final class QuasarAPI {
 
     private func extractCSRF(from html: String) -> String? {
         let patterns = [
-            #"__CSRF__\\s*=\\s*["']([^"']+)["']"#,
-            #""csrfToken2"\\s*:\\s*"([^"]+)""#,
-            #"name=["']csrf_token["']\\s+value=["']([^"']+)["']"#
+            #"__CSRF__\s*=\s*["']([^"']+)["']"#,
+            #""csrfToken2"\s*:\s*"([^"]+)""#,
+            #"name=["']csrf_token["']\s+value=["']([^"']+)["']"#
         ]
         for pattern in patterns {
             guard let regex = try? NSRegularExpression(pattern: pattern, options: []),
