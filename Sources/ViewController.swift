@@ -88,8 +88,24 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
             guard let self = self else { return }
             if QuasarAPI.shared.hasSavedSession() {
                 self.quasarConnected = true
-                self.statusLabel.text = "ВОССТАНОВЛЕНИЕ ВХОДА…"
-                self.statusLabel.textColor = UIColor(red: 0.48, green: 0.78, blue: 1, alpha: 1)
+                self.qrButton.setTitle("ВОССТАНОВЛЕНИЕ…", for: .normal)
+                self.qrButton.isEnabled = false
+                QuasarAPI.shared.fetchDevices { [weak self] result in
+                    DispatchQueue.main.async {
+                        guard let self = self else { return }
+                        self.qrButton.isEnabled = true
+                        switch result {
+                        case .success(let devices):
+                            self.applyConnectedDevices(devices)
+                        case .failure(let error):
+                            self.quasarConnected = false
+                            self.qrButton.setTitle("⌁  ВОЙТИ В ЯНДЕКС", for: .normal)
+                            self.qrButton.isHidden = false
+                            DiagnosticsLogger.shared.write("ВОССТАНОВЛЕНИЕ ЯНДЕКСА: \(error.localizedDescription)")
+                            self.updateDiagnosticsOnScreen()
+                        }
+                    }
+                }
             }
             self.refreshWeather()
             self.weatherRefreshTimer = Timer.scheduledTimer(withTimeInterval: 10800, repeats: true) { [weak self] _ in
@@ -566,22 +582,26 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         let controller = QuasarQRViewController()
         controller.modalPresentationStyle = .fullScreen
         controller.onDevicesLoaded = { [weak self] devices in
-            guard let self = self else { return }
-            self.quasarConnected = true
-            QuasarAPI.shared.prepareForActions()
-            self.devices = devices
-            self.synchronizeLocalPowerStates(with: devices)
-            self.synchronizeDeviceOrder()
-            self.connectionOK = true
-            self.statusLabel.text = "QUASAR: OK · УСТР. \(devices.count)"
-            self.statusLabel.textColor = UIColor(red: 0.35, green: 0.92, blue: 0.68, alpha: 1)
-            self.qrButton.isHidden = true
-            self.renderDeviceButtons()
-            self.updateTiles()
-            self.updateClimateTemperature()
-            self.updateDiagnosticsOnScreen()
+            self?.applyConnectedDevices(devices)
         }
         present(controller, animated: true)
+    }
+
+    private func applyConnectedDevices(_ devices: [YandexDevice]) {
+        quasarConnected = true
+        QuasarAPI.shared.prepareForActions()
+        self.devices = devices
+        synchronizeLocalPowerStates(with: devices)
+        synchronizeDeviceOrder()
+        connectionOK = true
+        statusLabel.text = "QUASAR: OK · УСТР. \(devices.count)"
+        statusLabel.textColor = UIColor(red: 0.35, green: 0.92, blue: 0.68, alpha: 1)
+        qrButton.setTitle("ЯНДЕКС ПОДКЛЮЧЁН", for: .normal)
+        qrButton.isHidden = true
+        renderDeviceButtons()
+        updateTiles()
+        updateClimateTemperature()
+        updateDiagnosticsOnScreen()
     }
 
     private func category(for device: YandexDevice) -> Int? {
@@ -896,20 +916,8 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         button.layer.shadowRadius = 15
         button.layer.shadowOffset = CGSize(width: 0, height: 3)
 
-        let icon = UILabel()
-        icon.text = deviceIcon(for: device)
-        icon.font = UIFont.systemFont(ofSize: 37, weight: .medium)
-        icon.textColor = UIColor(red: 0.58, green: 0.91, blue: 1, alpha: 1)
-        icon.textAlignment = .center
-        icon.backgroundColor = UIColor(red: 0.08, green: 0.42, blue: 0.68, alpha: 0.28)
-        icon.layer.cornerRadius = 25
-        icon.clipsToBounds = true
-        icon.layer.borderWidth = 1.2
-        icon.layer.borderColor = UIColor(red: 0.28, green: 0.82, blue: 1, alpha: 0.82).cgColor
-        icon.layer.shadowColor = UIColor(red: 0.16, green: 0.72, blue: 1, alpha: 1).cgColor
-        icon.layer.shadowOpacity = 0.72
-        icon.layer.shadowRadius = 10
-        icon.layer.shadowOffset = .zero
+        let icon = NeonDeviceIconView(symbol: deviceIcon(for: device))
+        icon.translatesAutoresizingMaskIntoConstraints = false
         icon.tag = 201
 
         let name = UILabel()
@@ -936,6 +944,7 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
             stack.leadingAnchor.constraint(equalTo: button.leadingAnchor, constant: 9),
             stack.trailingAnchor.constraint(equalTo: button.trailingAnchor, constant: -9),
             stack.centerYAnchor.constraint(equalTo: button.centerYAnchor),
+            icon.widthAnchor.constraint(equalToConstant: 52),
             icon.heightAnchor.constraint(equalToConstant: 52),
             name.heightAnchor.constraint(equalToConstant: 18)
         ])
@@ -1713,5 +1722,119 @@ private final class TemperatureHistoryChart: UIView {
         ("Сейчас" as NSString).draw(at: CGPoint(x: plot.maxX - 27, y: plot.maxY + 4),
             withAttributes: [.font: UIFont.systemFont(ofSize: 7),
                              .foregroundColor: UIColor(white: 0.55, alpha: 1)])
+    }
+}
+
+
+private final class NeonDeviceIconView: UIView {
+    private let symbol: String
+    private let rim = CAShapeLayer()
+
+    init(symbol: String) {
+        self.symbol = symbol
+        super.init(frame: .zero)
+        backgroundColor = .clear
+        isOpaque = false
+        layer.shadowColor = UIColor(red: 0.08, green: 0.70, blue: 1, alpha: 1).cgColor
+        layer.shadowOpacity = 0.72
+        layer.shadowRadius = 12
+        layer.shadowOffset = .zero
+        rim.fillColor = UIColor.clear.cgColor
+        rim.strokeColor = UIColor(red: 0.44, green: 0.90, blue: 1, alpha: 0.62).cgColor
+        rim.lineWidth = 1
+        layer.addSublayer(rim)
+    }
+
+    required init?(coder: NSCoder) { return nil }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        rim.frame = bounds
+        rim.path = UIBezierPath(ovalIn: bounds.insetBy(dx: 1.5, dy: 1.5)).cgPath
+    }
+
+    override func draw(_ rect: CGRect) {
+        guard let ctx = UIGraphicsGetCurrentContext() else { return }
+        let circle = UIBezierPath(ovalIn: rect.insetBy(dx: 2, dy: 2))
+        let colors = [
+            UIColor(red: 0.08, green: 0.46, blue: 0.76, alpha: 0.72).cgColor,
+            UIColor(red: 0.015, green: 0.10, blue: 0.25, alpha: 0.96).cgColor
+        ] as CFArray
+        if let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: [0, 1]) {
+            ctx.saveGState()
+            ctx.addPath(circle.cgPath)
+            ctx.clip()
+            ctx.drawLinearGradient(gradient, start: CGPoint(x: rect.minX, y: rect.minY),
+                                   end: CGPoint(x: rect.maxX, y: rect.maxY), options: [])
+            ctx.restoreGState()
+        }
+        let p = UIBezierPath()
+        p.lineWidth = 2.5
+        p.lineCapStyle = .round
+        p.lineJoinStyle = .round
+        let cx = rect.midX
+        let cy = rect.midY
+        let blue = UIColor(red: 0.66, green: 0.94, blue: 1, alpha: 1)
+        ctx.saveGState()
+        ctx.setShadow(offset: .zero, blur: 7, color: UIColor(red: 0.08, green: 0.72, blue: 1, alpha: 0.95).cgColor)
+        blue.setStroke()
+        blue.setFill()
+
+        switch symbol {
+        case "💡":
+            p.move(to: CGPoint(x: cx - 9, y: cy + 2))
+            p.addCurve(to: CGPoint(x: cx - 5, y: cy - 11), controlPoint1: CGPoint(x: cx - 16, y: cy - 9), controlPoint2: CGPoint(x: cx - 13, y: cy - 17))
+            p.addCurve(to: CGPoint(x: cx + 5, y: cy - 11), controlPoint1: CGPoint(x: cx - 1, y: cy - 19), controlPoint2: CGPoint(x: cx + 7, y: cy - 19))
+            p.addCurve(to: CGPoint(x: cx + 9, y: cy + 2), controlPoint1: CGPoint(x: cx + 13, y: cy - 8), controlPoint2: CGPoint(x: cx + 15, y: cy - 2))
+            p.addLine(to: CGPoint(x: cx + 5, y: cy + 8)); p.addLine(to: CGPoint(x: cx - 5, y: cy + 8)); p.close()
+            p.move(to: CGPoint(x: cx - 5, y: cy + 12)); p.addLine(to: CGPoint(x: cx + 5, y: cy + 12))
+            p.move(to: CGPoint(x: cx - 3, y: cy + 16)); p.addLine(to: CGPoint(x: cx + 3, y: cy + 16))
+        case "🔌":
+            p.append(UIBezierPath(roundedRect: CGRect(x: cx - 10, y: cy - 5, width: 20, height: 17), cornerRadius: 6))
+            p.move(to: CGPoint(x: cx - 5, y: cy - 5)); p.addLine(to: CGPoint(x: cx - 5, y: cy - 13))
+            p.move(to: CGPoint(x: cx + 5, y: cy - 5)); p.addLine(to: CGPoint(x: cx + 5, y: cy - 13))
+            p.move(to: CGPoint(x: cx, y: cy + 12)); p.addCurve(to: CGPoint(x: cx + 7, y: cy + 18), controlPoint1: CGPoint(x: cx, y: cy + 18), controlPoint2: CGPoint(x: cx + 7, y: cy + 18))
+        case "❄️":
+            for angle in stride(from: 0.0, to: Double.pi, by: Double.pi / 3) {
+                let dx = cos(angle) * 13, dy = sin(angle) * 13
+                p.move(to: CGPoint(x: cx - dx, y: cy - dy)); p.addLine(to: CGPoint(x: cx + dx, y: cy + dy))
+            }
+            p.append(UIBezierPath(ovalIn: CGRect(x: cx - 3, y: cy - 3, width: 6, height: 6)))
+        case "🪟":
+            p.append(UIBezierPath(roundedRect: CGRect(x: cx - 13, y: cy - 14, width: 26, height: 29), cornerRadius: 3))
+            p.move(to: CGPoint(x: cx, y: cy - 13)); p.addLine(to: CGPoint(x: cx, y: cy + 14))
+            p.move(to: CGPoint(x: cx - 9, y: cy - 5)); p.addLine(to: CGPoint(x: cx - 3, y: cy + 8))
+            p.move(to: CGPoint(x: cx + 9, y: cy - 5)); p.addLine(to: CGPoint(x: cx + 3, y: cy + 8))
+        case "📷":
+            p.append(UIBezierPath(roundedRect: CGRect(x: cx - 14, y: cy - 9, width: 28, height: 20), cornerRadius: 5))
+            p.append(UIBezierPath(ovalIn: CGRect(x: cx - 6, y: cy - 5, width: 12, height: 12)))
+            p.move(to: CGPoint(x: cx - 7, y: cy - 9)); p.addLine(to: CGPoint(x: cx - 3, y: cy - 14)); p.addLine(to: CGPoint(x: cx + 5, y: cy - 14)); p.addLine(to: CGPoint(x: cx + 8, y: cy - 9))
+        case "💧":
+            p.move(to: CGPoint(x: cx, y: cy - 16))
+            p.addCurve(to: CGPoint(x: cx - 11, y: cy + 3), controlPoint1: CGPoint(x: cx - 8, y: cy - 6), controlPoint2: CGPoint(x: cx - 13, y: cy - 1))
+            p.addCurve(to: CGPoint(x: cx + 11, y: cy + 3), controlPoint1: CGPoint(x: cx - 11, y: cy + 17), controlPoint2: CGPoint(x: cx + 11, y: cy + 17))
+            p.addCurve(to: CGPoint(x: cx, y: cy - 16), controlPoint1: CGPoint(x: cx + 13, y: cy - 1), controlPoint2: CGPoint(x: cx + 8, y: cy - 8))
+        case "◈":
+            p.move(to: CGPoint(x: cx, y: cy - 16)); p.addLine(to: CGPoint(x: cx + 13, y: cy - 9))
+            p.addLine(to: CGPoint(x: cx + 11, y: cy + 6)); p.addLine(to: CGPoint(x: cx, y: cy + 16))
+            p.addLine(to: CGPoint(x: cx - 11, y: cy + 6)); p.addLine(to: CGPoint(x: cx - 13, y: cy - 9)); p.close()
+            p.move(to: CGPoint(x: cx - 5, y: cy)); p.addLine(to: CGPoint(x: cx - 1, y: cy + 4)); p.addLine(to: CGPoint(x: cx + 6, y: cy - 5))
+        default:
+            p.move(to: CGPoint(x: cx, y: cy - 15)); p.addLine(to: CGPoint(x: cx + 14, y: cy - 2))
+            p.addLine(to: CGPoint(x: cx + 11, y: cy + 14)); p.addLine(to: CGPoint(x: cx - 11, y: cy + 14))
+            p.addLine(to: CGPoint(x: cx - 14, y: cy - 2)); p.close()
+            p.move(to: CGPoint(x: cx - 5, y: cy + 14)); p.addLine(to: CGPoint(x: cx - 5, y: cy + 2))
+            p.addLine(to: CGPoint(x: cx + 5, y: cy + 2)); p.addLine(to: CGPoint(x: cx + 5, y: cy + 14))
+        }
+        p.stroke()
+        ctx.restoreGState()
+        let shine = UIBezierPath()
+        shine.move(to: CGPoint(x: rect.minX + 12, y: rect.minY + 9))
+        shine.addCurve(to: CGPoint(x: rect.maxX - 10, y: rect.minY + 7),
+                       controlPoint1: CGPoint(x: rect.midX - 6, y: rect.minY + 2),
+                       controlPoint2: CGPoint(x: rect.midX + 8, y: rect.minY + 2))
+        UIColor(white: 1, alpha: 0.30).setStroke()
+        shine.lineWidth = 1.2
+        shine.stroke()
     }
 }
