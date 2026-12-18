@@ -199,6 +199,13 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         climateCard.layer.shadowOpacity = 0.28
         climateCard.layer.shadowRadius = 8
         climateCard.layer.shadowOffset = .zero
+        let climateGlow = CABasicAnimation(keyPath: "shadowOpacity")
+        climateGlow.fromValue = 0.20
+        climateGlow.toValue = 0.48
+        climateGlow.duration = 2.0
+        climateGlow.autoreverses = true
+        climateGlow.repeatCount = .infinity
+        climateCard.layer.add(climateGlow, forKey: "myhome.climateGlow")
         climateTemperatureLabel.text = "🌡  --°"
         climateHumidityLabel.text = "💧  --%"
         for label in [climateTemperatureLabel, climateHumidityLabel] {
@@ -264,6 +271,13 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         weatherCard.layer.shadowColor = UIColor(red: 0.20, green: 0.55, blue: 1, alpha: 1).cgColor
         weatherCard.layer.shadowOpacity = 0.20
         weatherCard.layer.shadowRadius = 10
+        let weatherGlow = CABasicAnimation(keyPath: "shadowOpacity")
+        weatherGlow.fromValue = 0.16
+        weatherGlow.toValue = 0.42
+        weatherGlow.duration = 2.8
+        weatherGlow.autoreverses = true
+        weatherGlow.repeatCount = .infinity
+        weatherCard.layer.add(weatherGlow, forKey: "myhome.weatherGlow")
         weatherLabel.text = "ДОНЕЦК · ЗАГРУЗКА ПОГОДЫ…"
         weatherLabel.textColor = UIColor(red: 0.65, green: 0.84, blue: 1, alpha: 1)
         weatherLabel.font = UIFont.systemFont(ofSize: 11, weight: .bold)
@@ -618,10 +632,14 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
                 caption?.text = "НЕТ УСТРОЙСТВ"
                 caption?.textColor = .lightGray
             } else {
-                let on = items.contains { $0.isOn == true }
+                let on = items.contains { displayedPowerState(for: $0) }
                 let unknown = items.contains { $0.isOn == nil }
-                button.backgroundColor = on ? UIColor(red: 0.08, green: 0.25, blue: 0.39, alpha: 1) : UIColor(white: 0.20, alpha: 1)
-                icon?.textColor = on ? UIColor(red: 0.48, green: 0.78, blue: 1, alpha: 1) : .lightGray
+                button.backgroundColor = on ? UIColor(red: 0.025, green: 0.15, blue: 0.29, alpha: 1) : UIColor(red: 0.025, green: 0.055, blue: 0.105, alpha: 1)
+                button.layer.borderColor = UIColor(red: 0.18, green: 0.62, blue: 1, alpha: on ? 0.88 : 0.38).cgColor
+                button.layer.shadowColor = UIColor(red: 0.08, green: 0.46, blue: 1, alpha: 1).cgColor
+                button.layer.shadowOpacity = on ? 0.42 : 0.12
+                button.layer.shadowRadius = on ? 12 : 5
+                icon?.textColor = on ? UIColor(red: 0.28, green: 0.76, blue: 1, alpha: 1) : UIColor(red: 0.55, green: 0.68, blue: 0.82, alpha: 1)
                 caption?.text = unknown ? "\(items.count) УСТР. · ЧАСТИЧНО" : "\(items.count) УСТР. · \(on ? "ЕСТЬ АКТИВНЫЕ" : "ВЫКЛЮЧЕНО")"
                 caption?.textColor = unknown ? UIColor(red: 1, green: 0.65, blue: 0.20, alpha: 1) : (on ? UIColor(red: 0.48, green: 0.78, blue: 1, alpha: 1) : .lightGray)
             }
@@ -637,9 +655,15 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
                 switch result {
                 case .success(let weather):
                     self.weatherLabel.text = "ДОНЕЦК · \(weather.condition.uppercased())"
-                    self.weatherTemperatureLabel.text = "\(weather.temperature > 0 ? "+" : "")\(weather.temperature)°"
-                    self.weatherFeelsLikeLabel.text = "\(weather.feelsLike > 0 ? "+" : "")\(weather.feelsLike)°"
-                    self.weatherHumidityLabel.text = "ВЛАЖНОСТЬ \(weather.humidity)%"
+                    UIView.transition(with: self.weatherTemperatureLabel, duration: 0.35, options: .transitionCrossDissolve, animations: {
+                        self.weatherTemperatureLabel.text = "\(weather.temperature > 0 ? "+" : "")\(weather.temperature)°"
+                    }, completion: nil)
+                    UIView.transition(with: self.weatherFeelsLikeLabel, duration: 0.35, options: .transitionCrossDissolve, animations: {
+                        self.weatherFeelsLikeLabel.text = "\(weather.feelsLike > 0 ? "+" : "")\(weather.feelsLike)°"
+                    }, completion: nil)
+                    UIView.transition(with: self.weatherHumidityLabel, duration: 0.35, options: .transitionCrossDissolve, animations: {
+                        self.weatherHumidityLabel.text = "ВЛАЖНОСТЬ \(weather.humidity)%"
+                    }, completion: nil)
                     self.weatherLabel.textColor = UIColor(red: 0.65, green: 0.84, blue: 1, alpha: 1)
                     self.updateWeatherAnimation(for: weather.condition)
                 case .failure(let error):
@@ -737,8 +761,12 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         // Предпочитаем один датчик, у которого есть оба значения.
         let selected = readings.first(where: { $0.1 != nil && $0.2 != nil }) ?? readings.first
         if let selected = selected {
-            climateTemperatureLabel.text = "🌡  " + (selected.1.map { $0 + "°" } ?? "--°")
-            climateHumidityLabel.text = "💧  " + (selected.2.map { $0 + "%" } ?? "--%")
+            UIView.transition(with: climateTemperatureLabel, duration: 0.30, options: .transitionCrossDissolve, animations: {
+                self.climateTemperatureLabel.text = "🌡  " + (selected.1.map { $0 + "°" } ?? "--°")
+            }, completion: nil)
+            UIView.transition(with: climateHumidityLabel, duration: 0.30, options: .transitionCrossDissolve, animations: {
+                self.climateHumidityLabel.text = "💧  " + (selected.2.map { $0 + "%" } ?? "--%")
+            }, completion: nil)
             if let rawTemperature = selected.1, let temperature = Double(rawTemperature) {
                 recordTemperature(temperature)
             }
@@ -925,8 +953,8 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
 
         let isOn = displayedPowerState(for: device)
         let accent = isOn
-            ? UIColor(red: 0.12, green: 0.98, blue: 0.84, alpha: 1)
-            : UIColor(white: 0.62, alpha: 1)
+            ? UIColor(red: 0.20, green: 0.72, blue: 1, alpha: 1)
+            : UIColor(red: 0.42, green: 0.58, blue: 0.72, alpha: 1)
         button.backgroundColor = isOn
             ? UIColor(red: 0.015, green: 0.16, blue: 0.30, alpha: 1)
             : UIColor(red: 0.025, green: 0.055, blue: 0.105, alpha: 1)
@@ -1269,6 +1297,14 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
     @objc private func deviceButtonTapped(_ sender: UIButton) {
         guard devices.indices.contains(sender.tag) else { return }
         let device = devices[sender.tag]
+        UIView.animate(withDuration: 0.12, animations: {
+            sender.transform = CGAffineTransform(scaleX: 0.94, y: 0.94)
+        }) { _ in
+            UIView.animate(withDuration: 0.28, delay: 0, usingSpringWithDamping: 0.48,
+                           initialSpringVelocity: 0.7, options: [.beginFromCurrentState], animations: {
+                sender.transform = .identity
+            }, completion: nil)
+        }
         if isEditingDevices {
             renameDevice(device)
             return
