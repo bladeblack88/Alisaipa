@@ -7,7 +7,8 @@ final class QuasarQRViewController: UIViewController {
     private let statusLabel = UILabel()
     private let retryButton = UIButton(type: .system)
     private let closeButton = UIButton(type: .system)
-    private let activity = UIActivityIndicatorView(activityIndicatorStyle: .whiteLarge)
+    private let activity = UIActivityIndicatorView(style: .whiteLarge)
+    private var backgroundGradient: CAGradientLayer?
     private var timer: Timer?
     private var isChecking = false
     private var isStarting = false
@@ -20,6 +21,10 @@ final class QuasarQRViewController: UIViewController {
         begin()
     }
     override var prefersStatusBarHidden: Bool { return true }
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        backgroundGradient?.frame = view.bounds
+    }
     deinit { timer?.invalidate() }
 
     private func buildUI() {
@@ -32,7 +37,7 @@ final class QuasarQRViewController: UIViewController {
         glow.startPoint = CGPoint(x: 0, y: 0)
         glow.endPoint = CGPoint(x: 1, y: 1)
         glow.frame = view.bounds
-        glow.autoresizingMask = [.layerWidthSizable, .layerHeightSizable]
+        backgroundGradient = glow
         view.layer.insertSublayer(glow, at: 0)
 
         let titleLabel = UILabel()
