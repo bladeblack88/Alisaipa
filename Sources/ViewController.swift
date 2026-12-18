@@ -1795,8 +1795,10 @@ private final class NeonDeviceIconView: UIView {
             p.move(to: CGPoint(x: cx + 5, y: cy - 5)); p.addLine(to: CGPoint(x: cx + 5, y: cy - 13))
             p.move(to: CGPoint(x: cx, y: cy + 12)); p.addCurve(to: CGPoint(x: cx + 7, y: cy + 18), controlPoint1: CGPoint(x: cx, y: cy + 18), controlPoint2: CGPoint(x: cx + 7, y: cy + 18))
         case "❄️":
-            for angle in stride(from: 0.0, to: Double.pi, by: Double.pi / 3) {
-                let dx = cos(angle) * 13, dy = sin(angle) * 13
+            for index in 0..<3 {
+                let angle = Double(index) * Double.pi / 3
+                let dx = CGFloat(cos(angle)) * 13
+                let dy = CGFloat(sin(angle)) * 13
                 p.move(to: CGPoint(x: cx - dx, y: cy - dy)); p.addLine(to: CGPoint(x: cx + dx, y: cy + dy))
             }
             p.append(UIBezierPath(ovalIn: CGRect(x: cx - 3, y: cy - 3, width: 6, height: 6)))
