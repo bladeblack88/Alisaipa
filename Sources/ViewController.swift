@@ -954,28 +954,27 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         button.clipsToBounds = false
 
         let isOn = displayedPowerState(for: device)
-        let accent = isOn
-            ? UIColor(red: 0.20, green: 0.72, blue: 1, alpha: 1)
-            : UIColor(red: 0.42, green: 0.58, blue: 0.72, alpha: 1)
+        let accent = UIColor(red: 0.16, green: 0.72, blue: 1.0, alpha: 1)
         button.backgroundColor = isOn
-            ? UIColor(red: 0.015, green: 0.16, blue: 0.30, alpha: 1)
-            : UIColor(red: 0.025, green: 0.055, blue: 0.105, alpha: 1)
-        button.layer.borderColor = accent.withAlphaComponent(isOn ? 0.95 : 0.38).cgColor
+            ? UIColor(red: 0.012, green: 0.105, blue: 0.22, alpha: 1)
+            : UIColor(red: 0.008, green: 0.035, blue: 0.085, alpha: 1)
+        button.layer.borderColor = accent.withAlphaComponent(isOn ? 1.0 : 0.52).cgColor
+        button.layer.borderWidth = isOn ? 1.8 : 1.3
         button.layer.shadowColor = accent.cgColor
-        button.layer.shadowOpacity = isOn ? 0.48 : 0.04
-        button.layer.shadowRadius = isOn ? 13 : 2
+        button.layer.shadowOpacity = isOn ? 0.62 : 0.16
+        button.layer.shadowRadius = isOn ? 15 : 5
         button.layer.shadowOffset = .zero
 
-        // Мягкое бирюзовое свечение по внутреннему краю плитки.
+        // Электрически-голубое неоновое свечение по внутреннему краю плитки.
         let innerGlow = CAShapeLayer()
         innerGlow.frame = CGRect(x: 3, y: 3, width: 1, height: 1)
         innerGlow.path = UIBezierPath(roundedRect: button.bounds.insetBy(dx: 5, dy: 5), cornerRadius: 14).cgPath
         innerGlow.fillColor = UIColor.clear.cgColor
-        innerGlow.strokeColor = accent.withAlphaComponent(isOn ? 0.42 : 0.04).cgColor
+        innerGlow.strokeColor = accent.withAlphaComponent(isOn ? 0.62 : 0.16).cgColor
         innerGlow.lineWidth = 2
         innerGlow.shadowColor = accent.cgColor
-        innerGlow.shadowOpacity = isOn ? 0.85 : 0.03
-        innerGlow.shadowRadius = 9
+        innerGlow.shadowOpacity = isOn ? 0.95 : 0.12
+        innerGlow.shadowRadius = isOn ? 12 : 5
         innerGlow.shadowOffset = .zero
         button.layer.addSublayer(innerGlow)
 
@@ -986,28 +985,28 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         icon.adjustsFontSizeToFitWidth = true
         icon.minimumScaleFactor = 0.9
         icon.textAlignment = .center
-        icon.backgroundColor = accent.withAlphaComponent(isOn ? 0.16 : 0.07)
+        icon.backgroundColor = accent.withAlphaComponent(isOn ? 0.22 : 0.09)
         icon.layer.cornerRadius = 26
         icon.layer.borderWidth = 1.2
-        icon.layer.borderColor = accent.withAlphaComponent(isOn ? 0.72 : 0.22).cgColor
+        icon.layer.borderColor = accent.withAlphaComponent(isOn ? 0.9 : 0.38).cgColor
         icon.layer.shadowColor = accent.cgColor
-        icon.layer.shadowOpacity = isOn ? 0.32 : 0.08
+        icon.layer.shadowOpacity = isOn ? 0.48 : 0.12
         icon.layer.shadowRadius = isOn ? 9 : 3
         icon.layer.shadowOffset = .zero
         icon.tag = 201
 
         let name = UILabel()
         name.text = displayName(for: device)
-        name.textColor = isOn ? UIColor(red: 0.90, green: 1.0, blue: 0.98, alpha: 1) : UIColor(white: 0.78, alpha: 1)
+        name.textColor = isOn ? UIColor.white : UIColor(red: 0.66, green: 0.79, blue: 0.91, alpha: 1)
         name.font = UIFont.systemFont(ofSize: 10, weight: .semibold)
         name.textAlignment = .center
         name.numberOfLines = 1
         name.lineBreakMode = .byTruncatingTail
 
         let state = UILabel()
-        state.text = device.supportsOnOff ? "" : device.metrics.joined(separator: "  ·  ")
-        state.textColor = isOn ? (device.metrics.isEmpty ? accent : UIColor(red: 0.30, green: 1.0, blue: 0.82, alpha: 1)) : UIColor(white: 0.58, alpha: 1)
-        state.font = UIFont.systemFont(ofSize: 7, weight: .bold)
+        state.text = device.supportsOnOff ? (isOn ? "●  ВКЛЮЧЕНО" : "○  ВЫКЛЮЧЕНО") : device.metrics.joined(separator: "  ·  ")
+        state.textColor = device.supportsOnOff ? (isOn ? accent : UIColor(red: 0.48, green: 0.65, blue: 0.79, alpha: 1)) : UIColor(white: 0.62, alpha: 1)
+        state.font = UIFont.systemFont(ofSize: 7.5, weight: .heavy)
         state.textAlignment = .center
         state.numberOfLines = 1
         state.tag = 202
@@ -1169,21 +1168,32 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
 
     private func updateDeviceButton(_ button: UIButton, device: YandexDevice) {
         let isOn = displayedPowerState(for: device)
-        let accent = isOn ? UIColor(red: 0.20, green: 0.72, blue: 1, alpha: 1) : UIColor(red: 0.42, green: 0.58, blue: 0.72, alpha: 1)
-        button.backgroundColor = isOn ? UIColor(red: 0.015, green: 0.16, blue: 0.30, alpha: 1) : UIColor(red: 0.025, green: 0.055, blue: 0.105, alpha: 1)
-        button.layer.borderColor = accent.withAlphaComponent(isOn ? 0.95 : 0.38).cgColor
+        let accent = UIColor(red: 0.16, green: 0.72, blue: 1.0, alpha: 1)
+        button.backgroundColor = isOn
+            ? UIColor(red: 0.012, green: 0.105, blue: 0.22, alpha: 1)
+            : UIColor(red: 0.008, green: 0.035, blue: 0.085, alpha: 1)
+        button.layer.borderColor = accent.withAlphaComponent(isOn ? 1.0 : 0.52).cgColor
+        button.layer.borderWidth = isOn ? 1.8 : 1.3
         button.layer.shadowColor = accent.cgColor
-        button.layer.shadowOpacity = isOn ? 0.48 : 0.04
-        button.layer.shadowRadius = isOn ? 13 : 2
+        button.layer.shadowOpacity = isOn ? 0.62 : 0.16
+        button.layer.shadowRadius = isOn ? 15 : 5
         if let glow = button.layer.sublayers?.compactMap({ $0 as? CAShapeLayer }).first {
-            glow.strokeColor = accent.withAlphaComponent(isOn ? 0.42 : 0.04).cgColor
+            glow.strokeColor = accent.withAlphaComponent(isOn ? 0.62 : 0.16).cgColor
             glow.shadowColor = accent.cgColor
-            glow.shadowOpacity = isOn ? 0.85 : 0.03
+            glow.shadowOpacity = isOn ? 0.95 : 0.12
         }
         (button.viewWithTag(201) as? UILabel)?.textColor = accent
+        if let icon = button.viewWithTag(201) as? UILabel {
+            icon.backgroundColor = accent.withAlphaComponent(isOn ? 0.22 : 0.09)
+            icon.layer.borderColor = accent.withAlphaComponent(isOn ? 0.9 : 0.38).cgColor
+            icon.layer.shadowOpacity = isOn ? 0.48 : 0.12
+        }
         let state = button.viewWithTag(202) as? UILabel
-        state?.text = device.supportsOnOff ? "" : device.metrics.joined(separator: "  ·  ")
-        state?.textColor = UIColor(white: 0.58, alpha: 1)
+        state?.text = device.supportsOnOff ? (isOn ? "●  ВКЛЮЧЕНО" : "○  ВЫКЛЮЧЕНО") : device.metrics.joined(separator: "  ·  ")
+        state?.textColor = device.supportsOnOff
+            ? (isOn ? accent : UIColor(red: 0.48, green: 0.65, blue: 0.79, alpha: 1))
+            : UIColor(white: 0.62, alpha: 1)
+        (button.viewWithTag(0) as? UILabel)?.textColor = isOn ? UIColor.white : UIColor(red: 0.66, green: 0.79, blue: 0.91, alpha: 1)
     }
 
     @objc private func armSecurityTapped() {
