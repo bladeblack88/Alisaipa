@@ -14,7 +14,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: myhome-ios-build-intel
+  group: myhome-ios-build-intel-fast
   cancel-in-progress: false
 
 jobs:
@@ -32,6 +32,9 @@ jobs:
           xcodebuild -showsdks
 
       - name: Install tools
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: 1
+          HOMEBREW_NO_INSTALL_CLEANUP: 1
         run: brew install xcodegen ldid
 
       - name: Prepare app icon
