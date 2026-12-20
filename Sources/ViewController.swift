@@ -684,6 +684,8 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
                 switch result {
                 case .success(let weather):
                     self.weatherLabel.text = "ДОНЕЦК · \(weather.condition.uppercased())"
+                    self.currentWeatherCondition = weather.condition
+                    self.updateMarqueeText()
                     UIView.transition(with: self.weatherTemperatureLabel, duration: 0.35, options: .transitionCrossDissolve, animations: {
                         self.weatherTemperatureLabel.text = "\(weather.temperature > 0 ? "+" : "")\(weather.temperature)°"
                     }, completion: nil)
