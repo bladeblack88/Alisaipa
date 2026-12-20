@@ -48,6 +48,9 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
     private var temperatureHistory: [TemperatureSample] = []
     private let temperatureHistoryKey = "MYHOME.TemperatureHistory.v1"
     private let weatherLabel = UILabel()
+    private let marqueeView = NeonMarqueeView()
+    private var tickerRefreshTimer: Timer?
+    private var currentWeatherCondition = "погода загружается"
     private let weatherIconLabel = WeatherSceneView()
     private let weatherTemperatureLabel = UILabel()
     private let weatherFeelsLikeLabel = UILabel()
@@ -112,10 +115,14 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
             self.weatherRefreshTimer = Timer.scheduledTimer(withTimeInterval: 10800, repeats: true) { [weak self] _ in
                 self?.refreshWeather()
             }
+            self.updateMarqueeText()
+            self.tickerRefreshTimer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
+                self?.updateMarqueeText()
+            }
         }
     }
 
-    deinit { weatherRefreshTimer?.invalidate() }
+    deinit { weatherRefreshTimer?.invalidate(); tickerRefreshTimer?.invalidate() }
     override var prefersStatusBarHidden: Bool { return true }
 
     private func startupCheckpoint(_ value: String) {
@@ -172,9 +179,9 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         header.addArrangedSubview(brandStack)
 
         qrButton = UIButton(type: .system)
-        qrButton.setTitle("⌁  QR ВХОД", for: .normal)
+        qrButton.setTitle("⌁", for: .normal)
         qrButton.setTitleColor(UIColor(red: 0.62, green: 0.91, blue: 1, alpha: 1), for: .normal)
-        qrButton.titleLabel?.font = UIFont.systemFont(ofSize: 12, weight: .heavy)
+        qrButton.titleLabel?.font = UIFont.systemFont(ofSize: 21, weight: .heavy)
         qrButton.backgroundColor = UIColor(red: 0.02, green: 0.16, blue: 0.30, alpha: 0.90)
         qrButton.layer.cornerRadius = 14
         qrButton.layer.borderWidth = 1
@@ -182,10 +189,19 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         qrButton.layer.shadowColor = UIColor(red: 0.04, green: 0.62, blue: 1, alpha: 1).cgColor
         qrButton.layer.shadowOpacity = 0.42
         qrButton.layer.shadowRadius = 10
-        qrButton.contentEdgeInsets = UIEdgeInsets(top: 10, left: 14, bottom: 10, right: 14)
+        qrButton.contentEdgeInsets = UIEdgeInsets(top: 2, left: 4, bottom: 2, right: 4)
+        qrButton.layer.cornerRadius = 10
+        qrButton.widthAnchor.constraint(equalToConstant: 30).isActive = true
+        qrButton.heightAnchor.constraint(equalToConstant: 30).isActive = true
+        qrButton.accessibilityLabel = "Войти через QR"
         qrButton.addTarget(self, action: #selector(connectQuasar), for: .touchUpInside)
         header.addArrangedSubview(qrButton)
         root.addArrangedSubview(header)
+
+        marqueeView.translatesAutoresizingMaskIntoConstraints = false
+        root.addArrangedSubview(marqueeView)
+        marqueeView.heightAnchor.constraint(equalToConstant: 34).isActive = true
+        updateMarqueeText()
 
         editButton = UIButton(type: .custom)
         editButton.setTitle("✎", for: .normal)
@@ -681,6 +697,8 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
                     self.updateWeatherAnimation(for: weather.condition)
                 case .failure(let error):
                     self.weatherLabel.text = "ДОНЕЦК · ПОГОДА НЕДОСТУПНА"
+                    self.currentWeatherCondition = "погода недоступна"
+                    self.updateMarqueeText()
                     self.weatherTemperatureLabel.text = "—°"
                     self.weatherFeelsLikeLabel.text = "—°"
                     self.weatherHumidityLabel.text = "ПРОВЕРЬТЕ ПОДКЛЮЧЕНИЕ"
@@ -695,6 +713,13 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
 
     private func updateWeatherAnimation(for condition: String) {
         weatherIconLabel.condition = condition
+    }
+
+    private func updateMarqueeText() {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "ru_RU")
+        formatter.dateFormat = "'Сейчас' HH:mm, EEEE, d MMMM"
+        marqueeView.setText(formatter.string(from: Date()) + ", на улице " + currentWeatherCondition.lowercased())
     }
 
     private func updateClimateTemperature() {
@@ -911,8 +936,9 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         let button = NeonDeviceButton(frame: .zero)
         button.tag = index
         button.layer.cornerRadius = 22
-        button.layer.borderWidth = 1.5
-        button.layer.borderColor = UIColor(red: 0.34, green: 0.86, blue: 1, alpha: 0.92).cgColor
+        button.layer.borderWidth = 0
+        button.layer.borderColor = UIColor.clear.cgColor
+        button.rimEnabled = false
         button.layer.shadowColor = UIColor(red: 0.05, green: 0.62, blue: 1, alpha: 1).cgColor
         button.layer.shadowOpacity = 0.56
         button.layer.shadowRadius = 15
@@ -1355,6 +1381,7 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
 private final class NeonDeviceButton: UIButton {
     private let surface = CAGradientLayer()
     private let rim = CAShapeLayer()
+    var rimEnabled = true { didSet { rim.isHidden = !rimEnabled } }
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -1683,5 +1710,51 @@ private final class NeonDeviceIconView: UIView {
         }
         p.stroke()
         ctx.restoreGState()
+    }
+}
+
+
+private final class NeonMarqueeView: UIView {
+    private let textLabel = UILabel()
+    private var currentText = ""
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        backgroundColor = UIColor(red: 0.008, green: 0.035, blue: 0.095, alpha: 0.62)
+        layer.cornerRadius = 10
+        layer.borderWidth = 0.7
+        layer.borderColor = UIColor(red: 0.12, green: 0.62, blue: 1, alpha: 0.30).cgColor
+        clipsToBounds = true
+        textLabel.font = UIFont.systemFont(ofSize: 15, weight: .heavy)
+        textLabel.textColor = UIColor(red: 0.48, green: 0.91, blue: 1, alpha: 1)
+        textLabel.layer.shadowColor = UIColor(red: 0.08, green: 0.70, blue: 1, alpha: 1).cgColor
+        textLabel.layer.shadowOpacity = 0.95
+        textLabel.layer.shadowRadius = 8
+        addSubview(textLabel)
+    }
+
+    required init?(coder: NSCoder) { return nil }
+
+    func setText(_ text: String) {
+        guard text != currentText else { return }
+        currentText = text
+        textLabel.text = text
+        setNeedsLayout()
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        textLabel.sizeToFit()
+        let labelWidth = max(bounds.width + 30, textLabel.bounds.width)
+        textLabel.frame = CGRect(x: bounds.width + 12, y: 0, width: labelWidth, height: bounds.height)
+        textLabel.layer.removeAnimation(forKey: "myhome.marquee")
+        let distance = bounds.width + labelWidth + 24
+        let animation = CABasicAnimation(keyPath: "position.x")
+        animation.fromValue = bounds.width + labelWidth / 2 + 12
+        animation.toValue = -labelWidth / 2 - 12
+        animation.duration = max(12, Double(distance) / 34.0)
+        animation.repeatCount = .infinity
+        animation.timingFunction = CAMediaTimingFunction(name: .linear)
+        textLabel.layer.add(animation, forKey: "myhome.marquee")
     }
 }
