@@ -1,5 +1,4 @@
 import UIKit
-import Darwin
 
 final class ViewController: UIViewController, UIGestureRecognizerDelegate {
     private let sections: [(String, String, String)] = [
@@ -32,7 +31,6 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
     private var isEditingDevices = false
     private var qrButton: UIButton!
     private var editButton: UIButton!
-    private var lockButton: UIButton!
     private var cameraButton: UIButton!
     private var securityButton: UIButton!
     private var isArmingSecurity = false
@@ -192,47 +190,22 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         editButton = UIButton(type: .custom)
         editButton.setTitle("✎", for: .normal)
         editButton.setTitleColor(UIColor(red: 0.25, green: 0.82, blue: 1, alpha: 1), for: .normal)
-        editButton.titleLabel?.font = UIFont.systemFont(ofSize: 18, weight: .bold)
+        editButton.titleLabel?.font = UIFont.systemFont(ofSize: 15, weight: .bold)
         editButton.backgroundColor = UIColor(red: 0.012, green: 0.075, blue: 0.16, alpha: 1)
-        editButton.layer.cornerRadius = 12
+        editButton.layer.cornerRadius = 9
         editButton.layer.borderWidth = 1.2
         editButton.layer.borderColor = UIColor(red: 0.12, green: 0.72, blue: 1, alpha: 0.95).cgColor
         editButton.layer.shadowColor = UIColor(red: 0.08, green: 0.58, blue: 1, alpha: 1).cgColor
         editButton.layer.shadowOpacity = 0.85
-        editButton.layer.shadowRadius = 9
+        editButton.layer.shadowRadius = 6
         editButton.layer.shadowOffset = .zero
         editButton.translatesAutoresizingMaskIntoConstraints = false
-        editButton.widthAnchor.constraint(equalToConstant: 42).isActive = true
-        editButton.heightAnchor.constraint(equalToConstant: 42).isActive = true
+        editButton.widthAnchor.constraint(equalToConstant: 30).isActive = true
+        editButton.heightAnchor.constraint(equalToConstant: 30).isActive = true
         editButton.addTarget(self, action: #selector(editButtonTapped), for: .touchUpInside)
 
-        lockButton = UIButton(type: .custom)
-        lockButton.setTitle("⏻", for: .normal)
-        lockButton.setTitleColor(UIColor(red: 0.25, green: 0.82, blue: 1, alpha: 1), for: .normal)
-        lockButton.titleLabel?.font = UIFont.systemFont(ofSize: 20, weight: .bold)
-        lockButton.backgroundColor = UIColor(red: 0.012, green: 0.075, blue: 0.16, alpha: 1)
-        lockButton.layer.cornerRadius = 12
-        lockButton.layer.borderWidth = 1.2
-        lockButton.layer.borderColor = UIColor(red: 0.12, green: 0.72, blue: 1, alpha: 0.95).cgColor
-        lockButton.layer.shadowColor = UIColor(red: 0.08, green: 0.58, blue: 1, alpha: 1).cgColor
-        lockButton.layer.shadowOpacity = 0.85
-        lockButton.layer.shadowRadius = 9
-        lockButton.layer.shadowOffset = .zero
-        lockButton.translatesAutoresizingMaskIntoConstraints = false
-        lockButton.widthAnchor.constraint(equalToConstant: 42).isActive = true
-        lockButton.heightAnchor.constraint(equalToConstant: 42).isActive = true
-        lockButton.addTarget(self, action: #selector(lockAndCloseTapped), for: .touchUpInside)
-        lockButton.accessibilityLabel = "Заблокировать планшет и закрыть приложение"
-
-        // Постоянная панель действий: кнопки отделены от заголовка и плиток.
-        let sectionBar = UIStackView(arrangedSubviews: [lockButton, editButton])
-        sectionBar.axis = .horizontal
-        sectionBar.alignment = .center
-        sectionBar.distribution = .fill
-        sectionBar.spacing = 24
-        sectionBar.heightAnchor.constraint(equalToConstant: 46).isActive = true
-        root.addArrangedSubview(sectionBar)
-        startupCheckpoint("buildInterface: верхняя панель")
+        header.addArrangedSubview(editButton)
+        startupCheckpoint("buildInterface: компактная кнопка редактирования")
 
         deviceScrollView.translatesAutoresizingMaskIntoConstraints = false
         deviceScrollView.backgroundColor = UIColor(red: 0.018, green: 0.055, blue: 0.12, alpha: 0.72)
@@ -1017,51 +990,6 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         button.addGestureRecognizer(holdToDrag)
         if isEditingDevices { startJiggle(button) }
         return button
-    }
-
-    @objc private func lockAndCloseTapped() {
-        let alert = UIAlertController(title: "Заблокировать планшет?",
-                                      message: "iPad перейдёт на экран блокировки. После разблокировки MY HOME останется на месте.",
-                                      preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "Отмена", style: .cancel))
-        alert.addAction(UIAlertAction(title: "Заблокировать", style: .destructive) { [weak self] _ in
-            self?.performSystemLockAndExit()
-        })
-        present(alert, animated: true)
-    }
-
-    private func performSystemLockAndExit() {
-        // Для iOS 12 jailbreak используется SBSLockDevice(port).
-        // Важно: это именно SBSLockDevice, а не SBLockDevice.
-        if let framework = dlopen("/System/Library/PrivateFrameworks/SpringBoardServices.framework/SpringBoardServices", RTLD_NOW) {
-            let portSymbol = dlsym(framework, "SBSSpringBoardServerPort")
-            let lockSymbol = dlsym(framework, "SBSLockDevice")
-            if let portSymbol = portSymbol, let lockSymbol = lockSymbol {
-                typealias ServerPortFunction = @convention(c) () -> mach_port_t
-                typealias LockDeviceFunction = @convention(c) (mach_port_t) -> Void
-                let serverPort = unsafeBitCast(portSymbol, to: ServerPortFunction.self)()
-                if serverPort != 0 {
-                    unsafeBitCast(lockSymbol, to: LockDeviceFunction.self)(serverPort)
-                    dlclose(framework)
-                    return
-                }
-            }
-            dlclose(framework)
-        }
-
-        // Старый резервный вызов для jailbreak-сборок, где экспорт доступен.
-        if let framework = dlopen("/System/Library/PrivateFrameworks/GraphicsServices.framework/GraphicsServices", RTLD_NOW) {
-            if let lockSymbol = dlsym(framework, "GSEventLockDevice") {
-                typealias LockDeviceFunction = @convention(c) () -> Void
-                unsafeBitCast(lockSymbol, to: LockDeviceFunction.self)()
-                dlclose(framework)
-                return
-            }
-            dlclose(framework)
-        }
-
-        showMessage(title: "Блокировка недоступна",
-                    message: "Системная команда блокировки не найдена. Проверьте, что jailbreak разрешает доступ к SpringBoardServices.")
     }
 
     @objc private func editButtonTapped() {
