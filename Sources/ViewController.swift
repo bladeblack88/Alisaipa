@@ -92,7 +92,7 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
             guard let self = self else { return }
             if QuasarAPI.shared.hasSavedSession() {
                 self.quasarConnected = true
-                self.qrButton.setTitle("ВОССТАНОВЛЕНИЕ…", for: .normal)
+                self.qrButton.setTitle("⌁", for: .normal)
                 self.qrButton.isEnabled = false
                 QuasarAPI.shared.fetchDevices { [weak self] result in
                     DispatchQueue.main.async {
@@ -103,7 +103,7 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
                             self.applyConnectedDevices(devices)
                         case .failure(let error):
                             self.quasarConnected = false
-                            self.qrButton.setTitle("⌁  ВОЙТИ В ЯНДЕКС", for: .normal)
+                            self.qrButton.setTitle("⌁", for: .normal)
                             self.qrButton.isHidden = false
                             DiagnosticsLogger.shared.write("ВОССТАНОВЛЕНИЕ ЯНДЕКСА: \(error.localizedDescription)")
                             self.updateDiagnosticsOnScreen()
