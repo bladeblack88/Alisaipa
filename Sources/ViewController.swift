@@ -149,7 +149,7 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         root.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(root)
         NSLayoutConstraint.activate([
-            root.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 18),
+            root.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 8),
             root.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 28),
             root.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -28),
             root.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -20)
@@ -207,8 +207,9 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         tickerRow.distribution = .fill
         tickerRow.spacing = 10
         tickerRow.translatesAutoresizingMaskIntoConstraints = false
-        marqueeView.heightAnchor.constraint(equalToConstant: 30).isActive = true
+        marqueeView.heightAnchor.constraint(equalToConstant: 60).isActive = true
         editButton.heightAnchor.constraint(equalToConstant: 30).isActive = true
+        tickerRow.heightAnchor.constraint(equalToConstant: 60).isActive = true
         root.addArrangedSubview(tickerRow)
         startupCheckpoint("buildInterface: строка времени и компактная кнопка редактирования")
 
@@ -221,8 +222,10 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         deviceScrollView.layer.shadowRadius = 0
         deviceScrollView.layer.shadowOffset = .zero
         deviceScrollView.alwaysBounceHorizontal = false
-        deviceScrollView.alwaysBounceVertical = true
-        deviceScrollView.isScrollEnabled = true
+        deviceScrollView.alwaysBounceVertical = false
+        deviceScrollView.bounces = false
+        deviceScrollView.isScrollEnabled = false
+        deviceScrollView.panGestureRecognizer.isEnabled = false
         deviceListStack.axis = .vertical
         deviceListStack.alignment = .fill
         deviceListStack.distribution = .fill
@@ -926,11 +929,11 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         let button = NeonDeviceButton(frame: .zero)
         button.tag = index
         button.layer.cornerRadius = 22
-        button.layer.borderWidth = 0
-        button.layer.borderColor = UIColor.clear.cgColor
-        button.rimEnabled = false
-        button.layer.shadowColor = UIColor(red: 0.05, green: 0.62, blue: 1, alpha: 1).cgColor
-        button.layer.shadowOpacity = 0.56
+        button.layer.borderWidth = 1.5
+        button.layer.borderColor = UIColor(red: 0.28, green: 0.82, blue: 1, alpha: 0.92).cgColor
+        button.rimEnabled = true
+        button.layer.shadowColor = UIColor(red: 0.08, green: 0.58, blue: 1, alpha: 1).cgColor
+        button.layer.shadowOpacity = 0.52
         button.layer.shadowRadius = 15
         button.layer.shadowOffset = CGSize(width: 0, height: 3)
 
@@ -1151,8 +1154,7 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
             self.isArmingSecurity = false
             self.securityButton.isEnabled = true
             self.securityButton.alpha = 1
-            self.showMessage(title: "Охрана: нет ответа",
-                             message: "Не все команды подтвердились за 20 секунд. Проверьте состояние устройств в Яндексе.")
+            DiagnosticsLogger.shared.write("ОХРАНА: нет ответа от устройств за 20 секунд.")
         }
 
         group.notify(queue: .main) { [weak self] in
@@ -1162,9 +1164,7 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
             self.isArmingSecurity = false
             self.securityButton.isEnabled = true
             self.securityButton.alpha = 1
-            if failedDevices.isEmpty {
-                self.showMessage(title: "Охрана", message: "Команды выключения отправлены для \(targets.count) устройств.")
-            } else {
+            if !failedDevices.isEmpty {
                 self.showMessage(title: "Охрана: есть ошибки",
                                  message: "Не удалось выключить: " + failedDevices.joined(separator: ", "))
             }
@@ -1691,24 +1691,25 @@ private final class NeonDeviceIconView: UIView {
 }
 
 
-private final class NeonMarqueeView: UIView {
+private final class NeonMarqueeView: UIView, CAAnimationDelegate {
     private let textLabel = UILabel()
     private var currentText = ""
+    private var pendingText: String?
     private var lastBoundsWidth: CGFloat = 0
-    private var lastLabelWidth: CGFloat = 0
+    private var isAnimatingMarquee = false
 
     override init(frame: CGRect) {
         super.init(frame: frame)
         backgroundColor = UIColor(red: 0.008, green: 0.035, blue: 0.095, alpha: 0.62)
-        layer.cornerRadius = 9
-        layer.borderWidth = 0.7
-        layer.borderColor = UIColor(red: 0.12, green: 0.62, blue: 1, alpha: 0.30).cgColor
+        layer.cornerRadius = 10
+        layer.borderWidth = 0.8
+        layer.borderColor = UIColor(red: 0.12, green: 0.62, blue: 1, alpha: 0.42).cgColor
         clipsToBounds = true
-        textLabel.font = UIFont.systemFont(ofSize: 13, weight: .heavy)
+        textLabel.font = UIFont.systemFont(ofSize: 24, weight: .heavy)
         textLabel.textColor = UIColor(red: 0.48, green: 0.91, blue: 1, alpha: 1)
         textLabel.layer.shadowColor = UIColor(red: 0.08, green: 0.70, blue: 1, alpha: 1).cgColor
-        textLabel.layer.shadowOpacity = 0.95
-        textLabel.layer.shadowRadius = 7
+        textLabel.layer.shadowOpacity = 1
+        textLabel.layer.shadowRadius = 9
         addSubview(textLabel)
     }
 
@@ -1716,38 +1717,52 @@ private final class NeonMarqueeView: UIView {
 
     func setText(_ text: String) {
         guard text != currentText else { return }
-        currentText = text
-        textLabel.text = text
-        setNeedsLayout()
+        if isAnimatingMarquee {
+            pendingText = text
+        } else {
+            currentText = text
+            textLabel.text = text
+            setNeedsLayout()
+        }
     }
 
     override func layoutSubviews() {
         super.layoutSubviews()
         guard bounds.width > 1, bounds.height > 1 else { return }
-        textLabel.sizeToFit()
-        let labelWidth = max(40, textLabel.bounds.width)
-        textLabel.frame = CGRect(x: bounds.width + 12, y: 0, width: labelWidth, height: bounds.height)
-
-        // Не перезапускаем бегущую строку при каждом layout pass:
-        // это раньше обрывало прокрутку на середине.
-        let geometryChanged = abs(lastBoundsWidth - bounds.width) > 0.5 ||
-                              abs(lastLabelWidth - labelWidth) > 0.5
-        let animationMissing = textLabel.layer.animation(forKey: "myhome.marquee") == nil
-        guard geometryChanged || animationMissing else { return }
-        lastBoundsWidth = bounds.width
-        lastLabelWidth = labelWidth
-        startMarquee(labelWidth: labelWidth)
+        let widthChanged = abs(lastBoundsWidth - bounds.width) > 0.5
+        guard !isAnimatingMarquee || widthChanged else { return }
+        if widthChanged {
+            textLabel.layer.removeAnimation(forKey: "myhome.marquee")
+            isAnimatingMarquee = false
+            lastBoundsWidth = bounds.width
+        }
+        beginMarquee()
     }
 
-    private func startMarquee(labelWidth: CGFloat) {
-        textLabel.layer.removeAnimation(forKey: "myhome.marquee")
-        let distance = bounds.width + labelWidth + 24
+    private func beginMarquee() {
+        guard bounds.width > 1, bounds.height > 1, !isAnimatingMarquee else { return }
+        textLabel.sizeToFit()
+        let labelWidth = max(40, textLabel.bounds.width)
+        textLabel.frame = CGRect(x: bounds.width + 16, y: 0, width: labelWidth, height: bounds.height)
+        let distance = bounds.width + labelWidth + 32
         let animation = CABasicAnimation(keyPath: "position.x")
-        animation.fromValue = bounds.width + labelWidth / 2 + 12
-        animation.toValue = -labelWidth / 2 - 12
-        animation.duration = max(12, Double(distance) / 58.0)
-        animation.repeatCount = .infinity
+        animation.fromValue = bounds.width + labelWidth / 2 + 16
+        animation.toValue = -labelWidth / 2 - 16
+        animation.duration = max(14, Double(distance) / 48.0)
         animation.timingFunction = CAMediaTimingFunction(name: .linear)
+        animation.delegate = self
+        isAnimatingMarquee = true
         textLabel.layer.add(animation, forKey: "myhome.marquee")
+    }
+
+    func animationDidStop(_ animation: CAAnimation, finished flag: Bool) {
+        guard flag else { return }
+        isAnimatingMarquee = false
+        if let next = pendingText {
+            pendingText = nil
+            currentText = next
+            textLabel.text = next
+        }
+        beginMarquee()
     }
 }
