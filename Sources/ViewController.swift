@@ -116,7 +116,7 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
                 self?.refreshWeather()
             }
             self.updateMarqueeText()
-            self.tickerRefreshTimer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
+            self.tickerRefreshTimer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
                 self?.updateMarqueeText()
             }
         }
@@ -161,23 +161,6 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         header.alignment = .center
         header.distribution = .equalSpacing
 
-        let brandTitle = UILabel()
-        brandTitle.text = "MY HOME"
-        brandTitle.textColor = UIColor(red: 0.88, green: 0.97, blue: 1, alpha: 1)
-        brandTitle.font = UIFont.systemFont(ofSize: 23, weight: .heavy)
-        brandTitle.layer.shadowColor = UIColor(red: 0.16, green: 0.72, blue: 1, alpha: 1).cgColor
-        brandTitle.layer.shadowOpacity = 0.78
-        brandTitle.layer.shadowRadius = 12
-        let brandSubtitle = UILabel()
-        brandSubtitle.text = "УМНЫЙ ДОМ  ·  NEON EDITION"
-        brandSubtitle.textColor = UIColor(red: 0.40, green: 0.76, blue: 0.94, alpha: 1)
-        brandSubtitle.font = UIFont.systemFont(ofSize: 8, weight: .bold)
-        let brandStack = UIStackView(arrangedSubviews: [brandTitle, brandSubtitle])
-        brandStack.axis = .vertical
-        brandStack.alignment = .leading
-        brandStack.spacing = 1
-        header.addArrangedSubview(brandStack)
-
         qrButton = UIButton(type: .system)
         qrButton.setTitle("⌁", for: .normal)
         qrButton.setTitleColor(UIColor(red: 0.62, green: 0.91, blue: 1, alpha: 1), for: .normal)
@@ -199,8 +182,6 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         root.addArrangedSubview(header)
 
         marqueeView.translatesAutoresizingMaskIntoConstraints = false
-        root.addArrangedSubview(marqueeView)
-        marqueeView.heightAnchor.constraint(equalToConstant: 34).isActive = true
         updateMarqueeText()
 
         editButton = UIButton(type: .custom)
@@ -220,17 +201,24 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         editButton.heightAnchor.constraint(equalToConstant: 30).isActive = true
         editButton.addTarget(self, action: #selector(editButtonTapped), for: .touchUpInside)
 
-        header.addArrangedSubview(editButton)
-        startupCheckpoint("buildInterface: компактная кнопка редактирования")
+        let tickerRow = UIStackView(arrangedSubviews: [marqueeView, editButton])
+        tickerRow.axis = .horizontal
+        tickerRow.alignment = .center
+        tickerRow.distribution = .fill
+        tickerRow.spacing = 10
+        tickerRow.translatesAutoresizingMaskIntoConstraints = false
+        marqueeView.heightAnchor.constraint(equalToConstant: 30).isActive = true
+        editButton.heightAnchor.constraint(equalToConstant: 30).isActive = true
+        root.addArrangedSubview(tickerRow)
+        startupCheckpoint("buildInterface: строка времени и компактная кнопка редактирования")
 
         deviceScrollView.translatesAutoresizingMaskIntoConstraints = false
-        deviceScrollView.backgroundColor = UIColor(red: 0.018, green: 0.055, blue: 0.12, alpha: 0.72)
-        deviceScrollView.layer.borderWidth = 1.2
-        deviceScrollView.layer.borderColor = UIColor(red: 0.12, green: 0.62, blue: 1, alpha: 0.42).cgColor
-        deviceScrollView.layer.cornerRadius = 22
-        deviceScrollView.layer.shadowColor = UIColor(red: 0.05, green: 0.48, blue: 1, alpha: 1).cgColor
-        deviceScrollView.layer.shadowOpacity = 0.18
-        deviceScrollView.layer.shadowRadius = 18
+        deviceScrollView.backgroundColor = .clear
+        deviceScrollView.layer.borderWidth = 0
+        deviceScrollView.layer.borderColor = UIColor.clear.cgColor
+        deviceScrollView.layer.cornerRadius = 0
+        deviceScrollView.layer.shadowOpacity = 0
+        deviceScrollView.layer.shadowRadius = 0
         deviceScrollView.layer.shadowOffset = .zero
         deviceScrollView.alwaysBounceHorizontal = false
         deviceScrollView.alwaysBounceVertical = true
@@ -988,6 +976,7 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         badge.setTitle(hiddenDeviceIDs.contains(device.id) ? "+" : "−", for: .normal)
         badge.setTitleColor(.white, for: .normal)
         badge.titleLabel?.font = UIFont.systemFont(ofSize: 19, weight: .bold)
+        badge.isHidden = !isEditingDevices
         badge.backgroundColor = hiddenDeviceIDs.contains(device.id)
             ? UIColor(red: 0.10, green: 0.72, blue: 0.55, alpha: 1)
             : UIColor(red: 0.88, green: 0.25, blue: 0.30, alpha: 1)
@@ -1009,14 +998,6 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
             badge.trailingAnchor.constraint(equalTo: button.trailingAnchor, constant: 7)
         ])
 
-        let holdToDrag = UILongPressGestureRecognizer(target: self, action: #selector(deviceLongPressed(_:)))
-        holdToDrag.minimumPressDuration = 2.0
-        holdToDrag.allowableMovement = 18
-        holdToDrag.cancelsTouchesInView = false
-        holdToDrag.delegate = self
-        holdToDrag.isEnabled = isEditingDevices
-        button.addGestureRecognizer(holdToDrag)
-        if isEditingDevices { startJiggle(button) }
         return button
     }
 
@@ -1414,15 +1395,9 @@ private final class NeonDeviceButton: UIButton {
 
     override var isHighlighted: Bool {
         didSet {
-            UIView.animate(withDuration: isHighlighted ? 0.07 : 0.15,
-                           delay: 0,
-                           options: [.beginFromCurrentState, .allowUserInteraction],
-                           animations: {
-                self.transform = self.isHighlighted
-                    ? CGAffineTransform(scaleX: 0.975, y: 0.975)
-                    : .identity
-            }, completion: nil)
+            // Подсветка реагирует на касание, сама плитка остаётся неподвижной.
             rim.shadowOpacity = isHighlighted ? 0.82 : 0.48
+            layer.shadowOpacity = isHighlighted ? 0.68 : 0.56
         }
     }
 
@@ -1719,23 +1694,25 @@ private final class NeonDeviceIconView: UIView {
 private final class NeonMarqueeView: UIView {
     private let textLabel = UILabel()
     private var currentText = ""
+    private var lastBoundsWidth: CGFloat = 0
+    private var lastLabelWidth: CGFloat = 0
 
     override init(frame: CGRect) {
         super.init(frame: frame)
         backgroundColor = UIColor(red: 0.008, green: 0.035, blue: 0.095, alpha: 0.62)
-        layer.cornerRadius = 10
+        layer.cornerRadius = 9
         layer.borderWidth = 0.7
         layer.borderColor = UIColor(red: 0.12, green: 0.62, blue: 1, alpha: 0.30).cgColor
         clipsToBounds = true
-        textLabel.font = UIFont.systemFont(ofSize: 15, weight: .heavy)
+        textLabel.font = UIFont.systemFont(ofSize: 13, weight: .heavy)
         textLabel.textColor = UIColor(red: 0.48, green: 0.91, blue: 1, alpha: 1)
         textLabel.layer.shadowColor = UIColor(red: 0.08, green: 0.70, blue: 1, alpha: 1).cgColor
         textLabel.layer.shadowOpacity = 0.95
-        textLabel.layer.shadowRadius = 8
+        textLabel.layer.shadowRadius = 7
         addSubview(textLabel)
     }
 
-    required init?(coder: NSCoder) { return nil }
+    required init?(coder: NSCoder) { super.init(coder: coder) }
 
     func setText(_ text: String) {
         guard text != currentText else { return }
@@ -1746,15 +1723,29 @@ private final class NeonMarqueeView: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
+        guard bounds.width > 1, bounds.height > 1 else { return }
         textLabel.sizeToFit()
-        let labelWidth = max(bounds.width + 30, textLabel.bounds.width)
+        let labelWidth = max(40, textLabel.bounds.width)
         textLabel.frame = CGRect(x: bounds.width + 12, y: 0, width: labelWidth, height: bounds.height)
+
+        // Не перезапускаем бегущую строку при каждом layout pass:
+        // это раньше обрывало прокрутку на середине.
+        let geometryChanged = abs(lastBoundsWidth - bounds.width) > 0.5 ||
+                              abs(lastLabelWidth - labelWidth) > 0.5
+        let animationMissing = textLabel.layer.animation(forKey: "myhome.marquee") == nil
+        guard geometryChanged || animationMissing else { return }
+        lastBoundsWidth = bounds.width
+        lastLabelWidth = labelWidth
+        startMarquee(labelWidth: labelWidth)
+    }
+
+    private func startMarquee(labelWidth: CGFloat) {
         textLabel.layer.removeAnimation(forKey: "myhome.marquee")
         let distance = bounds.width + labelWidth + 24
         let animation = CABasicAnimation(keyPath: "position.x")
         animation.fromValue = bounds.width + labelWidth / 2 + 12
         animation.toValue = -labelWidth / 2 - 12
-        animation.duration = max(12, Double(distance) / 34.0)
+        animation.duration = max(12, Double(distance) / 58.0)
         animation.repeatCount = .infinity
         animation.timingFunction = CAMediaTimingFunction(name: .linear)
         textLabel.layer.add(animation, forKey: "myhome.marquee")
