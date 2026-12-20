@@ -36,6 +36,7 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
     private var cameraButton: UIButton!
     private var securityButton: UIButton!
     private var isArmingSecurity = false
+    private var securityOperationID = 0
     private var embeddedCameraController: IvideonHLSPlayerViewController?
     private var cameraAudioEnabled = true
     private let cameraAudioButton = NeonDeviceButton(frame: .zero)
@@ -223,11 +224,13 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
         lockButton.addTarget(self, action: #selector(lockAndCloseTapped), for: .touchUpInside)
         lockButton.accessibilityLabel = "Заблокировать планшет и закрыть приложение"
 
-        let sectionSpacer = UIView()
-        let sectionBar = UIStackView(arrangedSubviews: [lockButton, sectionSpacer, editButton])
+        // Постоянная панель действий: кнопки отделены от заголовка и плиток.
+        let sectionBar = UIStackView(arrangedSubviews: [lockButton, editButton])
         sectionBar.axis = .horizontal
         sectionBar.alignment = .center
-        sectionBar.distribution = .equalSpacing
+        sectionBar.distribution = .fill
+        sectionBar.spacing = 24
+        sectionBar.heightAnchor.constraint(equalToConstant: 46).isActive = true
         root.addArrangedSubview(sectionBar)
         startupCheckpoint("buildInterface: верхняя панель")
 
@@ -1028,35 +1031,37 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
     }
 
     private func performSystemLockAndExit() {
-        // iOS 12 (jailbreak): SpringBoardServices exports SBLockDevice,
-        // not SBSLockDevice. The function returns void; do not interpret a
-        // made-up return value as success and never terminate this process.
+        // Для iOS 12 jailbreak используется SBSLockDevice(port).
+        // Важно: это именно SBSLockDevice, а не SBLockDevice.
         if let framework = dlopen("/System/Library/PrivateFrameworks/SpringBoardServices.framework/SpringBoardServices", RTLD_NOW) {
-            defer { dlclose(framework) }
-            if let portSymbol = dlsym(framework, "SBSSpringBoardServerPort"),
-               let lockSymbol = dlsym(framework, "SBLockDevice") {
+            let portSymbol = dlsym(framework, "SBSSpringBoardServerPort")
+            let lockSymbol = dlsym(framework, "SBSLockDevice")
+            if let portSymbol = portSymbol, let lockSymbol = lockSymbol {
                 typealias ServerPortFunction = @convention(c) () -> mach_port_t
                 typealias LockDeviceFunction = @convention(c) (mach_port_t) -> Void
                 let serverPort = unsafeBitCast(portSymbol, to: ServerPortFunction.self)()
                 if serverPort != 0 {
                     unsafeBitCast(lockSymbol, to: LockDeviceFunction.self)(serverPort)
+                    dlclose(framework)
                     return
                 }
             }
+            dlclose(framework)
         }
 
-        // Compatibility fallback used by some older jailbreak environments.
+        // Старый резервный вызов для jailbreak-сборок, где экспорт доступен.
         if let framework = dlopen("/System/Library/PrivateFrameworks/GraphicsServices.framework/GraphicsServices", RTLD_NOW) {
-            defer { dlclose(framework) }
             if let lockSymbol = dlsym(framework, "GSEventLockDevice") {
                 typealias LockDeviceFunction = @convention(c) () -> Void
                 unsafeBitCast(lockSymbol, to: LockDeviceFunction.self)()
+                dlclose(framework)
                 return
             }
+            dlclose(framework)
         }
 
         showMessage(title: "Блокировка недоступна",
-                    message: "Не удалось найти системную команду блокировки для этой версии iOS. Приложение оставлено открытым.")
+                    message: "Системная команда блокировки не найдена. Проверьте, что jailbreak разрешает доступ к SpringBoardServices.")
     }
 
     @objc private func editButtonTapped() {
@@ -1158,8 +1163,7 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
     @objc private func armSecurityTapped() {
         guard !isArmingSecurity else { return }
 
-        // Выключаем только устройства, оставленные на главном экране.
-        // Скрытые в редакторе плитки не входят в этот список.
+        // Выключаем только видимые устройства с поддержкой on/off.
         let targets = orderedDeviceIndices
             .map { devices[$0] }
             .filter {
@@ -1169,35 +1173,64 @@ final class ViewController: UIViewController, UIGestureRecognizerDelegate {
             }
 
         guard !targets.isEmpty else {
+            showMessage(title: "Охрана", message: "На главном экране нет доступных устройств, которые можно выключить.")
             return
         }
 
         isArmingSecurity = true
+        securityOperationID += 1
+        let operationID = securityOperationID
         securityButton.isEnabled = false
         securityButton.alpha = 0.72
- 
+
         let group = DispatchGroup()
- 
+        var failedDevices: [String] = []
+
         for device in targets {
             pendingDeviceActions.insert(device.id)
             group.enter()
-            self.setDevicePower(device: device, on: false) { [weak self] result in
+            setDevicePower(device: device, on: false) { [weak self] result in
                 DispatchQueue.main.async {
                     guard let self = self else {
                         group.leave()
                         return
                     }
                     self.pendingDeviceActions.remove(device.id)
-                     group.leave()
+                    if case .failure(let error) = result {
+                        failedDevices.append(device.name)
+                        DiagnosticsLogger.shared.write("ОХРАНА: не удалось выключить «\(device.name)»: \(error.localizedDescription)")
+                    }
+                    group.leave()
                 }
             }
         }
 
-        group.notify(queue: .main) { [weak self] in
-            guard let self = self else { return }
+        // Даже если сервер или сеть зависнут, кнопка не останется заблокированной.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 20) { [weak self] in
+            guard let self = self,
+                  self.securityOperationID == operationID,
+                  self.isArmingSecurity else { return }
+            self.securityOperationID += 1
             self.isArmingSecurity = false
             self.securityButton.isEnabled = true
             self.securityButton.alpha = 1
+            self.showMessage(title: "Охрана: нет ответа",
+                             message: "Не все команды подтвердились за 20 секунд. Проверьте состояние устройств в Яндексе.")
+        }
+
+        group.notify(queue: .main) { [weak self] in
+            guard let self = self,
+                  self.securityOperationID == operationID,
+                  self.isArmingSecurity else { return }
+            self.isArmingSecurity = false
+            self.securityButton.isEnabled = true
+            self.securityButton.alpha = 1
+            if failedDevices.isEmpty {
+                self.showMessage(title: "Охрана", message: "Команды выключения отправлены для \(targets.count) устройств.")
+            } else {
+                self.showMessage(title: "Охрана: есть ошибки",
+                                 message: "Не удалось выключить: " + failedDevices.joined(separator: ", "))
+            }
         }
     }
 
