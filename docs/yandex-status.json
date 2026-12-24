@@ -1,5 +1,5 @@
 {
-  "checked_at": "2026-12-23T21:00:28.061543+00:00",
+  "checked_at": "2026-12-24T01:26:47.442559+00:00",
   "ok": true,
   "state": "ok",
   "probes": {
@@ -15,7 +15,7 @@
         "scenarios",
         "status"
       ],
-      "request_id": "8623da35-d6cb-4b5d-a0e6-d92020891280",
+      "request_id": "2e0d6ec3-0c9b-48a6-83a8-43c3b93e3761",
       "devices_count": 0,
       "rooms_count": 0,
       "groups_count": 0,
